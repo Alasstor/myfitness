@@ -20,6 +20,7 @@ import statistics
 import sys
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 import webbrowser
@@ -46,6 +47,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("GARMIN_LOCAL_DATA", os.path.join(HERE, "datos"))
 DB_PATH = os.path.join(DATA_DIR, "garmin.sqlite")
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
+LOG_PATH = os.path.join(DATA_DIR, "registro.log")             # avisos y errores, para revisarlos después
+LOG_OLD = os.path.join(DATA_DIR, "registro.anterior.log")
+LOG_MAX = 1024 * 1024                                        # al pasar de 1 MB se guarda como anterior
 
 # En el móvil, el servidor local exige este código secreto (cookie mf_token) para que
 # ninguna otra app del teléfono pueda leer tus datos. En el PC no se usa.
@@ -115,6 +119,59 @@ class ApiError(Exception):
 
 class TokenError(ApiError):
     pass
+
+
+# ---------------------------------------------------------------- registro
+
+_LOG_LOCK = threading.Lock()
+_SECRET_RE = re.compile(r"(ApiKey|Bearer)\s+\S+", re.I)
+
+
+def _redact(text):
+    """Nunca escribir la clave ni el token en el registro."""
+    text = _SECRET_RE.sub(r"\1 ***", str(text))
+    try:
+        key = load_config().get("api_key")
+    except Exception:
+        key = None
+    if key and len(key) > 6:
+        text = text.replace(key, "***")
+    tok = getattr(globals().get("G"), "token", None)
+    if tok:
+        text = text.replace(tok, "***")
+    return text
+
+
+def log(level, msg, exc=False):
+    """Añade una línea a datos/registro.log. Nunca hace fallar a la aplicación."""
+    try:
+        line = f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} [{level}] {msg}"
+        if exc:
+            line += "\n" + traceback.format_exc().rstrip()
+        line = _redact(line)
+        with _LOG_LOCK:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            try:
+                if os.path.getsize(LOG_PATH) > LOG_MAX:
+                    os.replace(LOG_PATH, LOG_OLD)
+            except OSError:
+                pass
+            with open(LOG_PATH, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def read_log(max_bytes=200_000):
+    """Final del registro (y del anterior si el actual es corto), lo más reciente al final."""
+    out = b""
+    for path in (LOG_OLD, LOG_PATH):
+        try:
+            with open(path, "rb") as f:
+                out += f.read()
+        except OSError:
+            pass
+    return out[-max_bytes:].decode("utf-8", "replace")
 
 
 # ---------------------------------------------------------------- config / db
@@ -379,6 +436,14 @@ SYNC = {"running": False, "total": 0, "done": 0, "current": "", "errors": [],
 SYNC_LOCK = threading.Lock()
 
 
+class _LoggedList(list):
+    """Lista de avisos de la descarga que además los guarda en el registro."""
+    def append(self, item, logged=True):
+        super().append(item)
+        if logged:
+            log("AVISO", f"Descarga: {item}")
+
+
 def store_daily(ds, recs):
     if not recs:
         return 0
@@ -478,6 +543,10 @@ def run_sync(start, end, datasets, with_activities, with_vo2=True):
     steps = (1 if tasks else 0) + (1 if with_vo2 else 0)
     SYNC.update(total=len(tasks), done=0, errors=[], saved=0, current="", step=[1, max(steps, 1)],
                 started=time.time(), finished=None, range=[start.isoformat(), end.isoformat()])
+    SYNC["errors"] = _LoggedList()
+    log("INFO", f"Descarga iniciada: {start.isoformat()} a {end.isoformat()}, "
+                f"datos: {', '.join(datasets) or 'ninguno'}, actividades: {'sí' if with_activities else 'no'}, "
+                f"VO2máx: {'sí' if with_vo2 else 'no'}")
     try:
         SYNC["current"] = "Zonas de pulso"
         fetch_zones()
@@ -516,10 +585,17 @@ def run_sync(start, end, datasets, with_activities, with_vo2=True):
                         break
                 SYNC["done"] += 1
                 time.sleep(PAUSE)
+    except Exception as ex:   # fallo no previsto: que quede constancia y se vea en pantalla
+        SYNC["errors"].append(f"Error inesperado en la descarga: {ex!r}", logged=False)
+        log("ERROR", f"Error inesperado en la descarga ({SYNC.get('current') or 'sin paso'})", exc=True)
     finally:
         SYNC["running"] = False
         SYNC["current"] = ""
         SYNC["finished"] = time.time()
+        n = len(SYNC["errors"])
+        log("INFO" if not n else "AVISO",
+            f"Descarga terminada en {SYNC['finished'] - SYNC['started']:.0f} s: "
+            f"{SYNC['saved']} registros guardados, {n} avisos")
 
 
 def start_sync(body):
@@ -551,7 +627,7 @@ def start_sync(body):
         end = min(parse_day(body.get("end") or "", today), today)
         if start > end:
             raise ApiError("La fecha de inicio es posterior a la de fin.", 400)
-        G.get_token()  # falla rápido si la clave no sirve
+        G.get_token()  # falla rápido si la clave no sirve (el servidor lo anota en el registro)
         SYNC["running"] = True
         threading.Thread(target=run_sync, args=(start, end, datasets, acts, vo2), daemon=True).start()
 
@@ -575,6 +651,9 @@ def export_backup():
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(tmp, "garmin.sqlite")
         z.writestr("config.json", json.dumps(load_config(), indent=2, ensure_ascii=False))
+        log_text = read_log(LOG_MAX * 2)
+        if log_text:
+            z.writestr("registro.log", log_text)
     os.remove(tmp)
     return buf.getvalue()
 
@@ -739,6 +818,8 @@ def check_update():
             local = None
         if local != it.get("sha"):
             changed.append(it["name"])
+    if changed:
+        log("INFO", f"Hay versión nueva del programa: {', '.join(changed)}")
     return {"platform": "pc", "available": bool(changed), "changed": changed}
 
 
@@ -787,6 +868,7 @@ def apply_update():
         with open(tmp, "wb") as f:
             f.write(new[name])
         os.replace(tmp, os.path.join(HERE, name))
+    log("INFO", f"Programa actualizado: {', '.join(sorted(changed))} (anterior en datos/programa-anterior)")
     return sorted(changed)
 
 
@@ -1017,6 +1099,11 @@ def fitness_data():
             prof.update(swim_fast=q[3], swim_mid=statistics.median(swim), swim_easy=q[15])
         if len(runs_hr) >= 5:
             prof["run_hr"] = statistics.median(runs_hr)
+        # Pulso de bici: tu relación pulso–potencia de las últimas semanas de bici, no tus zonas generales
+        try:
+            prof["bike_hr"] = forma.bike_hr_model(acts, date.today())
+        except Exception:
+            log("ERROR", "Relación pulso–potencia de bici: error al calcularla", exc=True)
         plan = forma.recommend(rows, info, date.today().isoformat(), zones, ftp, prof)
         if plan:
             plan["ftp_src"] = ftp_src
@@ -1222,6 +1309,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+            elif u.path == "/api/log":
+                body = read_log().encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
             elif u.path == "/api/probe":
                 path = q.get("path", "")
                 if not path.startswith("/") or "//" in path:
@@ -1230,9 +1325,22 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.error("No encontrado", 404)
         except ApiError as e:
+            log("ERROR", f"GET {u.path}: {e}")
             self.error(str(e), 502 if e.status else 503)
         except (KeyError, ValueError) as e:
+            log("ERROR", f"GET {u.path}: petición incorrecta: {e!r}", exc=True)
             self.error(f"Petición incorrecta: {e}")
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass   # la página se cerró o recargó antes de recibir la respuesta
+        except Exception as e:
+            log("ERROR", f"GET {u.path}: error inesperado", exc=True)
+            self._fail(e)
+
+    def _fail(self, e):
+        try:
+            self.error(f"Error inesperado: {e!r}. Queda anotado en datos/registro.log.", 500)
+        except Exception:
+            pass
 
     def do_POST(self):
         if not self.host_ok():
@@ -1243,9 +1351,15 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < n <= 500 * 1024 * 1024:
                 return self.error("Archivo vacío o demasiado grande.")
             try:
-                self.send_json({"ok": True, "imported": import_backup(self.rfile.read(n))})
+                done = import_backup(self.rfile.read(n))
+                log("INFO", f"Copia importada: {', '.join(done)}")
+                self.send_json({"ok": True, "imported": done})
             except ApiError as e:
+                log("ERROR", f"Importar copia: {e}")
                 self.error(str(e), e.status or 400)
+            except Exception as e:
+                log("ERROR", "Importar copia: error inesperado", exc=True)
+                self._fail(e)
             return
         body = self.read_body()
         try:
@@ -1276,7 +1390,13 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.error("No encontrado", 404)
         except ApiError as e:
+            log("ERROR", f"POST {u.path}: {e}")
             self.error(str(e), e.status if e.status in (400, 409) else 502)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+        except Exception as e:
+            log("ERROR", f"POST {u.path}: error inesperado", exc=True)
+            self._fail(e)
 
 
 def main():
@@ -1292,6 +1412,8 @@ def main():
         print("No hay ningún puerto libre entre 8765 y 8774.")
         sys.exit(1)
     url = f"http://localhost:{server.server_address[1]}/"
+    log("INFO", f"Aplicación iniciada ({PLATFORM}{f' 1.0.{BUILD}' if BUILD else ''}, "
+                f"Python {sys.version.split()[0]}) en {url}")
     print("Garmin Local en marcha:", url)
     print("Deja esta ventana abierta mientras lo uses. Para cerrarlo, pulsa Ctrl+C.")
     if not os.environ.get("GARMIN_LOCAL_NO_BROWSER"):

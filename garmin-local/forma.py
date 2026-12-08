@@ -266,6 +266,90 @@ def default_zones(hr_max):
             "z4": round(hr_max * .8), "z5": round(hr_max * .9), "source": "% de tu FC máxima"}
 
 
+BIKE_HR_DAYS = 42          # semanas de bici que se miran primero (6)
+BIKE_HR_DAYS_MAX = 90      # si en 6 semanas no hay bastantes sesiones, hasta 90 días
+BIKE_HR_HALF_LIFE = 21     # una sesión de hace 3 semanas pesa la mitad que una de hoy
+
+
+def bike_hr_model(acts, today):
+    """Relación pulso–potencia de tus últimas semanas de bici, para el pulso de rodillo y bici.
+
+    Tus zonas de pulso de Garmin son generales (salen sobre todo de correr) y en bici el pulso
+    va más bajo a igual esfuerzo. Por eso, en bici el pulso objetivo se saca de tus propias
+    sesiones recientes: regresión lineal ponderada pulso = a + b × vatios, con la FC media y la
+    potencia media de cada sesión (las dos cuentan los ratos sin pedalear de la misma forma) de bici de 20 min o más con pulso y potencia.
+    Peso de cada sesión = minutos × 0,5^(días / 21). Se descartan una vez las sesiones a más de
+    15 ppm de la recta (sensor que falla) y se recalcula. La pendiente se limita a 0,15–0,8 ppm/W.
+    Mira las últimas 6 semanas; si hay menos de 3 sesiones, o todas a potencias parecidas (menos
+    de 20 W entre la más suave y la más fuerte), mira hasta 90 días. Si las sesiones siguen a
+    potencias parecidas, usa una pendiente típica de 0,4 ppm/W que pasa por tu media. Con menos
+    de 3 sesiones, devuelve None.
+    acts: actividades tal como las envía Garmin. today: date o 'AAAA-MM-DD'.
+    """
+    if isinstance(today, str):
+        today = date.fromisoformat(today)
+
+    def points(days):
+        since = (today - timedelta(days=days)).isoformat()
+        out = []
+        for a in acts or []:
+            typ = a.get("activityType") or {}
+            key = typ.get("typeKey") if isinstance(typ, dict) else str(typ)
+            if sport_group(key) != "Ciclismo":
+                continue
+            day = (a.get("startTimeLocal") or "")[:10]
+            if not day or day < since or day > today.isoformat():
+                continue
+            hr, dur = a.get("averageHR"), a.get("duration") or 0
+            pw = a.get("avgPower") or a.get("normPower")
+            if not hr or not pw or dur < 1200 or not 80 <= hr <= 220 or not 40 <= pw <= 600:
+                continue
+            age = (today - date.fromisoformat(day)).days
+            out.append({"day": day, "p": float(pw), "hr": float(hr),
+                        "w": dur / 60 * 0.5 ** (age / BIKE_HR_HALF_LIFE)})
+        return out
+
+    def fit(pts):
+        W = sum(x["w"] for x in pts)
+        mp = sum(x["w"] * x["p"] for x in pts) / W
+        mh = sum(x["w"] * x["hr"] for x in pts) / W
+        var = sum(x["w"] * (x["p"] - mp) ** 2 for x in pts)
+        if not varied(pts) or not var:
+            return mh - 0.4 * mp, 0.4          # todas a la misma potencia: pendiente típica
+        b = sum(x["w"] * (x["p"] - mp) * (x["hr"] - mh) for x in pts) / var
+        b = max(0.15, min(0.8, b))
+        return mh - b * mp, b
+
+    def varied(pts):
+        return max(x["p"] for x in pts) - min(x["p"] for x in pts) >= 20
+
+    def enough(pts):
+        return len(pts) >= 3
+
+    days = BIKE_HR_DAYS
+    pts = points(days)
+    if not (enough(pts) and varied(pts)):
+        wider = points(BIKE_HR_DAYS_MAX)
+        if len(wider) > len(pts) and (not enough(pts) or varied(wider)):
+            days, pts = BIKE_HR_DAYS_MAX, wider
+    if not enough(pts):
+        return None
+    a, b = fit(pts)
+    kept = [x for x in pts if abs(x["hr"] - (a + b * x["p"])) <= 15]
+    if len(kept) < len(pts) and enough(kept):
+        pts = kept
+        a, b = fit(pts)
+    res = [x["hr"] - (a + b * x["p"]) for x in pts]
+    return {"a": a, "b": b, "fixed_slope": not varied(pts), "n": len(pts), "days": days, "since": min(x["day"] for x in pts),
+            "spread": round(math.sqrt(sum(r * r for r in res) / len(res)), 1),
+            "sessions": [{"day": x["day"], "power": round(x["p"]), "hr": round(x["hr"])} for x in pts]}
+
+
+def bike_hr(model, watts):
+    """Pulso esperado en bici a esa potencia según tu relación pulso–potencia reciente."""
+    return round(model["a"] + model["b"] * watts) if model and watts else None
+
+
 def _is_hard(a):
     return (a.get("te_aer") or 0) >= 4 or (a.get("te_ana") or 0) >= 2.5
 
@@ -290,6 +374,27 @@ def sport_versions(kind, z, ftp, prof, run_block):
 
     def pw(a, b):
         return [round(ftp * a), round(ftp * b)] if ftp else None
+
+    bm = prof.get("bike_hr")
+
+    def bhr(a, b, fallback, floor=True, ceil=True):
+        """Pulso de bici para ese rango de % de FTP, con tu relación pulso–potencia de bici.
+
+        Sin sesiones de bici recientes con pulso y potencia, tus zonas de Garmin, pero sin
+        mínimo: en bici el pulso suele ir más bajo que corriendo y manda la potencia.
+        """
+        p = pw(a, b)
+        if not p:
+            return fallback
+        if bm:
+            r = [bike_hr(bm, p[0]) if floor else None, bike_hr(bm, p[1]) if ceil else None]
+            return r if (r[0] or r[1]) else None
+        return hr(None, fallback[1]) if fallback and fallback[1] else None
+
+    bike_note = ("Si vas en el rango de potencia y el pulso no cuadra, manda la potencia."
+                 if bm and ftp else None)
+    bike_note_int = ("En las series el pulso tarda 1–2 min en subir: manda la potencia y el pulso es orientativo."
+                     if bm and ftp else None)
 
     easy_cap = hr(None, z2 - 1 if z2 else None)
     zone2 = hr(z2, z3 - 1 if z3 else None)
@@ -329,7 +434,7 @@ def sport_versions(kind, z, ftp, prof, run_block):
 
     if kind == "recuperacion":
         return [
-            v("Rodillo", [30, 45], pw(.50, .60), easy_cap, None, ["Muy suave, cadencia alta y cómoda.", "Sin ningún cambio de ritmo."]),
+            v("Rodillo", [30, 45], pw(.50, .60), bhr(.50, .60, easy_cap, floor=False), None, ["Muy suave, cadencia alta y cómoda.", "Sin ningún cambio de ritmo."]),
             v("Elíptica", [30, 40], None, easy_cap, None, ["Resistencia baja y movimiento fluido.", "Debes poder hablar sin esfuerzo."]),
             v("Carrera", None, None, None, None, [], "Hoy no: el impacto de correr no ayuda a recuperar.", ok=False),
             v("Cinta", [30, 40], None, easy_cap, None, ["Caminar a paso vivo con 5–8 % de inclinación.", "Sin correr."]),
@@ -337,7 +442,7 @@ def sport_versions(kind, z, ftp, prof, run_block):
         ]
     if kind == "suave":
         return [
-            v("Rodillo", [60, 75], pw(.58, .70), easy_cap, None, ["10 min de calentamiento progresivo.", "45–60 min constantes en la parte baja del rango.", "5 min soltando."]),
+            v("Rodillo", [60, 75], pw(.58, .70), bhr(.58, .70, easy_cap, floor=False), None, ["10 min de calentamiento progresivo.", "45–60 min constantes en la parte baja del rango.", "5 min soltando."]),
             v("Elíptica", [50, 60], None, easy_cap, None, ["10 min suaves para entrar en calor.", "40–50 min constantes, resistencia moderada.", "Debes poder hablar todo el rato."]),
             running("Carrera", [35, 45], easy_cap, ["Trote muy suave y constante.", "Si el pulso se pasa del límite, camina hasta que baje."]),
             running("Cinta", [35, 45], easy_cap, ["Trote muy suave y constante.", "Si el pulso se pasa del límite, baja la velocidad o camina."], "1 %"),
@@ -345,7 +450,7 @@ def sport_versions(kind, z, ftp, prof, run_block):
         ]
     if kind == "aerobico":
         return [
-            v("Rodillo", [75, 90], pw(.65, .75), zone2, None, ["10 min de calentamiento.", "60–75 min en zona 2 sin picos.", "5 min soltando."]),
+            v("Rodillo", [75, 90], pw(.65, .75), bhr(.65, .75, zone2), None, ["10 min de calentamiento.", "60–75 min en zona 2 sin picos.", "5 min soltando."], bike_note),
             v("Elíptica", [60, 75], None, zone2, None, ["10 min de calentamiento.", "45–60 min en zona 2, resistencia constante.", "5 min soltando."]),
             running("Carrera", [45, 60], zone2, ["10 min de trote muy suave.", "30–45 min en zona 2.", "5 min caminando."]),
             running("Cinta", [45, 60], zone2, ["10 min de trote muy suave.", "30–45 min en zona 2.", "5 min caminando."], "1 %"),
@@ -354,7 +459,7 @@ def sport_versions(kind, z, ftp, prof, run_block):
         ]
     if kind == "larga":
         return [
-            v("Bici", [120, 180], pw(.60, .72), hr(None, z3 - 1 if z3 else None), None,
+            v("Bici", [120, 180], pw(.60, .72), bhr(.60, .72, hr(None, z3 - 1 if z3 else None), floor=False), None,
               ["Mejor en exterior. Ritmo cómodo todo el tiempo, sin cebarte en las subidas.", "Come algo cada 45 min y bebe cada 15–20 min."]),
             v("Elíptica", [75, 90], None, zone2, None, ["Ritmo constante en zona 2.", "Bebe cada 15–20 min."]),
             running("Carrera", [70, 90], hr(None, z3 - 1 if z3 else None), ["Muy tranquilo, la mayor parte en zona 2.", "Bebe si pasa de 75 min."]),
@@ -363,8 +468,8 @@ def sport_versions(kind, z, ftp, prof, run_block):
         ]
     if kind == "umbral":
         return [
-            v("Rodillo", [70, 80], pw(.95, 1.00), zone4, None,
-              ["15 min de calentamiento con 3 aceleraciones de 30 s.", "3 × 10 min al rango indicado, con 5 min muy suaves entre bloques.", "10–15 min soltando."]),
+            v("Rodillo", [70, 80], pw(.95, 1.00), bhr(.95, 1.00, zone4), None,
+              ["15 min de calentamiento con 3 aceleraciones de 30 s.", "3 × 10 min al rango indicado, con 5 min muy suaves entre bloques.", "10–15 min soltando."], bike_note_int),
             v("Elíptica", [60, 70], None, zone4, None,
               ["15 min de calentamiento.", "3 × 10 min en zona 4 subiendo resistencia, con 4 min suaves entre bloques.", "10 min soltando."]),
             running("Carrera", [55, 65], zone4,
@@ -376,8 +481,8 @@ def sport_versions(kind, z, ftp, prof, run_block):
         ]
     if kind == "vo2":
         return [
-            v("Rodillo", [65, 75], pw(1.10, 1.18), zone5, None,
-              ["15 min de calentamiento con 3 aceleraciones de 30 s.", "5 × 4 min al rango indicado, con 4 min muy suaves entre series.", "10–15 min soltando."]),
+            v("Rodillo", [65, 75], pw(1.10, 1.18), bhr(1.10, 1.18, zone5, ceil=False), None,
+              ["15 min de calentamiento con 3 aceleraciones de 30 s.", "5 × 4 min al rango indicado, con 4 min muy suaves entre series.", "10–15 min soltando."], bike_note_int),
             v("Elíptica", [55, 65], None, zone5, None,
               ["15 min de calentamiento.", "5 × 3 min muy fuertes, con 3 min suaves entre series.", "10 min soltando."]),
             running("Carrera", [50, 60], zone5,
@@ -603,6 +708,7 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         "label": ("Hoy" if not trained_today else "Mañana") + f", {DIAS[target.weekday()]} {target.day} de {MESES[target.month - 1]}",
         "trained_today": trained_today, "kind": kind, **P, "sports": sports,
         "why": why, "rest_if": rest_if, "ftp": ftp, "zones_source": z.get("source"),
+        "bike_hr": (prof or {}).get("bike_hr"),
         "state": {"streak": streak, "hard3": hard3, "hard7": hard7, "days_since_long": days_since_long if days_since_long < 99 else None,
                   "form": round(form, 1) if form is not None else None, "hrv": hrv, "hrv_lo": lo, "rhr": rhr},
     }
