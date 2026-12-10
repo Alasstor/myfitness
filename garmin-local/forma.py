@@ -350,6 +350,59 @@ def bike_hr(model, watts):
     return round(model["a"] + model["b"] * watts) if model and watts else None
 
 
+BIKE_CHECK_DAYS = 14   # sesiones de bici que se revisan
+BIKE_CHECK_WARN = 10   # ppm de diferencia para avisar
+BIKE_CHECK_NOTE = 6    # ppm de diferencia para marcarlo como «algo»
+
+
+def bike_hr_check(acts, today):
+    """Compara el pulso real de cada sesión de bici reciente con el esperado a esa potencia.
+
+    Para cada sesión de bici de los últimos 14 días (20 min o más, con pulso y potencia), el
+    pulso esperado sale de bike_hr_model con las sesiones de los días ANTERIORES (la propia
+    sesión no cuenta, para que no se compare consigo misma). Diferencia = FC media real −
+    esperada a su potencia media. Con 10 ppm o más de diferencia se avisa; con 6–9, «algo».
+    Pulso alto para la potencia: fatiga, calor, deshidratación o el inicio de una enfermedad.
+    Pulso bajo: puede ser fatiga acumulada (el pulso no sube) o el sensor leyendo mal.
+    Devuelve la lista de la más reciente a la más antigua.
+    """
+    if isinstance(today, str):
+        today = date.fromisoformat(today)
+    since = (today - timedelta(days=BIKE_CHECK_DAYS)).isoformat()
+    out = []
+    for a in acts or []:
+        typ = a.get("activityType") or {}
+        key = typ.get("typeKey") if isinstance(typ, dict) else str(typ)
+        if sport_group(key) != "Ciclismo":
+            continue
+        start = a.get("startTimeLocal") or ""
+        day = start[:10]
+        hr, dur = a.get("averageHR"), a.get("duration") or 0
+        pw = a.get("avgPower") or a.get("normPower")
+        if not day or day < since or day > today.isoformat() or not hr or not pw or dur < 1200:
+            continue
+        model = bike_hr_model(acts, date.fromisoformat(day) - timedelta(days=1))
+        exp = bike_hr(model, pw)
+        if exp is None:
+            continue
+        diff = round(hr - exp)
+        if diff >= BIKE_CHECK_WARN:
+            level, text = "bad", "pulso alto para esa potencia"
+        elif diff >= BIKE_CHECK_NOTE:
+            level, text = "warn", "pulso algo alto para esa potencia"
+        elif diff <= -BIKE_CHECK_WARN:
+            level, text = "warn", "pulso bajo para esa potencia"
+        elif diff <= -BIKE_CHECK_NOTE:
+            level, text = "warn", "pulso algo bajo para esa potencia"
+        else:
+            level, text = "ok", "pulso normal para esa potencia"
+        out.append({"day": day, "start": start, "minutes": round(dur / 60), "power": round(pw),
+                    "hr": round(hr), "expected": exp, "diff": diff, "level": level, "text": text,
+                    "n": model["n"]})
+    out.sort(key=lambda x: x["start"], reverse=True)
+    return out
+
+
 def _is_hard(a):
     return (a.get("te_aer") or 0) >= 4 or (a.get("te_ana") or 0) >= 2.5
 
@@ -647,6 +700,23 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     if rhr is not None and base is not None and not rhr_high and not any("FC en reposo" in w["text"] for w in why):
         add("ok", "Tu FC en reposo está en tu nivel normal.")
 
+    # Pulso real frente al esperado en tu última sesión de bici (si fue hace 2 días o menos).
+    # Solo avisa: no cambia el entreno, porque una sola sesión puede ser calor o el sensor.
+    chk = (prof or {}).get("bike_check") or []
+    if chk and (target - date.fromisoformat(chk[0]["day"])).days <= 2:
+        c = chk[0]
+        d = date.fromisoformat(c["day"])
+        cuando = f"{DIAS[d.weekday()]} {d.day}"
+        if c["diff"] >= BIKE_CHECK_WARN:
+            add("warn", f"El {cuando} fuiste a {c['hr']} ppm a {c['power']} W, {c['diff']} más de lo normal para "
+                        f"ti a esa potencia ({c['expected']}): puede ser fatiga, calor, deshidratación o el inicio "
+                        f"de un catarro. Si en este entreno vuelve a pasar, quédate en la parte baja de vatios o acórtalo.")
+        elif c["diff"] <= -BIKE_CHECK_WARN:
+            add("warn", f"El {cuando} fuiste a {c['hr']} ppm a {c['power']} W, {-c['diff']} menos de lo normal para "
+                        f"ti a esa potencia ({c['expected']}): puede ser fatiga acumulada (el pulso no sube) o el sensor.")
+        elif abs(c["diff"]) < BIKE_CHECK_NOTE:
+            add("ok", f"El {cuando} tu pulso fue el normal para la potencia que moviste.")
+
     # ---- prescripción
     z = zones or {}
 
@@ -708,7 +778,7 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         "label": ("Hoy" if not trained_today else "Mañana") + f", {DIAS[target.weekday()]} {target.day} de {MESES[target.month - 1]}",
         "trained_today": trained_today, "kind": kind, **P, "sports": sports,
         "why": why, "rest_if": rest_if, "ftp": ftp, "zones_source": z.get("source"),
-        "bike_hr": (prof or {}).get("bike_hr"),
+        "bike_hr": (prof or {}).get("bike_hr"), "bike_check": (prof or {}).get("bike_check"),
         "state": {"streak": streak, "hard3": hard3, "hard7": hard7, "days_since_long": days_since_long if days_since_long < 99 else None,
                   "form": round(form, 1) if form is not None else None, "hrv": hrv, "hrv_lo": lo, "rhr": rhr},
     }

@@ -226,6 +226,9 @@ th{font-size:13px;font-stretch:88%;color:var(--muted);text-align:left;font-weigh
 td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 td .t{font-size:13px;color:var(--muted)}
+.bike-check{margin-top:18px}
+.bike-check table{min-width:0;font-size:14px}
+.bike-check td.ok{color:var(--ok)}.bike-check td.warn{color:var(--warn)}.bike-check td.bad{color:var(--bad)}
 tbody tr:hover td{background:var(--surface-2)}
 
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:22px;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px)}
@@ -409,6 +412,13 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
             </div>
             <p class="plan-rest" id="planRest" hidden></p>
             <p class="warmup" id="warmup" hidden></p>
+            <div class="bike-check" id="bikeCheck" hidden>
+              <span class="label">Tu pulso en bici frente al esperado</span>
+              <div class="table-wrap"><table>
+                <thead><tr><th>Fecha</th><th class="num">Minutos</th><th class="num">Potencia</th><th class="num">Pulso</th><th class="num">Esperado</th><th class="num">Diferencia</th><th></th></tr></thead>
+                <tbody id="bikeCheckBody"></tbody>
+              </table></div>
+            </div>
             <p class="note" id="planFoot"></p>
           </section>
           <section class="status">
@@ -489,6 +499,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
               <dd>Reglas, de más a menos restrictivas. <b>Descanso</b>: VFC 4 o más noches por debajo de tu rango; VFC baja y FC en reposo alta varios días; 6 o más días seguidos con señales de fatiga; frescura por debajo de −30 % con la VFC media baja; o menos de 5,5 h de sueño con recuperación baja. <b>Recuperación</b>: VFC 2–3 noches baja, o frescura por debajo de −40 %. <b>Suave</b>: una noche de VFC baja, FC en reposo alta, frescura entre −30 y −40 %, ratio agudo:crónico por encima de 1,5, 2 o más sesiones duras en 3 días, una dura ayer o semana muy monótona. <b>Salida larga</b>: sábado o domingo sin una salida de 2 h o más en la última semana. <b>Calidad</b> (umbral o VO2máx): recuperado, menos de 2 sesiones duras en 7 días y ninguna en los 2 últimos. Si no, <b>zona 2</b>. Sesión dura = efecto aeróbico de Garmin de 4 o más, o anaeróbico de 2,5 o más. La frescura en % solo cuenta con forma física de 30 o más. Cada sesión se da en cinco versiones: rodillo y bici por potencia (% de tu FTP) y pulso (ver «Pulso en bici»); elíptica, carrera y cinta por pulso; natación por tus ritmos por 100 m del último año (rápido = percentil 20, medio = mediana, fácil = percentil 80). No propone correr si hiciste una carrera dura en las últimas 48 h, ni series de carrera si corriste en los dos últimos días; ni carrera en días de recuperación.</dd>
               <dt>Pulso en bici</dt>
               <dd>Tus zonas de pulso de Garmin son generales y salen sobre todo de correr; en bici el pulso va más bajo al mismo esfuerzo. Por eso, en rodillo y bici el pulso objetivo sale de tus sesiones de bici de las últimas 6 semanas (hasta 90 días si hay pocas): regresión lineal ponderada <code>pulso = a + b × vatios</code> con la FC media y la potencia media de cada sesión de 20 min o más (las dos cuentan igual los ratos sin pedalear). Cada sesión pesa sus minutos × <code>0,5^(días / 21)</code>, así que las recientes cuentan más. Se descartan las que quedan a más de 15 ppm de la recta (sensor que falla) y se limita la pendiente a 0,15–0,8 ppm/W. Hacen falta 3 sesiones; si todas van a potencias parecidas (menos de 20 W de diferencia), se usa una pendiente típica de 0,4 ppm/W que pasa por tu media. Después, a los vatios del entreno se les aplica la recta. Si no hay datos, se usan tus zonas de Garmin, pero solo como máximo. En las series cortas el pulso tarda en subir: manda la potencia.</dd>
+              <dt>Pulso en bici frente al esperado</dt>
+              <dd>Para cada sesión de bici de los últimos 14 días (20 min o más, con pulso y potencia) se calcula el pulso esperado a su potencia media con la recta de «Pulso en bici», pero hecha solo con las sesiones de los días anteriores, para que la sesión no se compare consigo misma. <code>Diferencia = FC media real − esperada</code>. Con 10 ppm o más se avisa, y con 6–9 se marca como «algo». Pulso alto para la potencia suele ser fatiga, calor, deshidratación o el inicio de una enfermedad; pulso bajo, fatiga acumulada (el pulso no sube) o el sensor. Si tu última sesión de bici fue hace 2 días o menos, el aviso aparece en «Por qué». Solo avisa, no cambia el entreno: una sesión suelta puede ser calor o el sensor.</dd>
               <dt>VO2máx de Garmin</dt>
               <dd>El que calcula tu reloj, separado para carrera y bici. Garmin no lo da en su API, pero va dentro del archivo .FIT original de cada actividad, en un mensaje interno sin documentar (el 140, campo 7 = VO2máx × 65536 / 3,5). La aplicación descarga ese archivo de cada actividad de carrera o bici y lo lee. Solo acepta valores entre 15 y 90; si Garmin cambiara el formato, dejaría de mostrarlo en vez de dar una cifra errónea.</dd>
             </dl>
@@ -872,6 +884,9 @@ function renderPlan(p){
   $('#planSteps').innerHTML = steps.map(s => `<li>${esc(s)}</li>`).join('');
   $('#planSteps').parentElement.hidden = !steps.length;
   $('#reasons').innerHTML = (p.why || []).map(x => `<li class="${LV[x.level] || ''}">${esc(x.text)}</li>`).join('');
+  const bc = p.bike_check || [];
+  $('#bikeCheck').hidden = !bc.length;
+  $('#bikeCheckBody').innerHTML = bc.map(c => `<tr><td>${esc(fdate(c.day))}</td><td class="num">${nf(c.minutes)}</td><td class="num">${nf(c.power)} W</td><td class="num">${nf(c.hr)}</td><td class="num">${nf(c.expected)}</td><td class="num ${LV[c.level] || ''}">${c.diff > 0 ? '+' : ''}${nf(c.diff)} ppm</td><td class="${LV[c.level] || ''}">${esc(c.text)}</td></tr>`).join('');
   $('#planRest').hidden = !(p.rest_if && p.rest_if.length);
   if (p.rest_if && p.rest_if.length) $('#planRest').textContent = `Cámbialo por descanso si al despertar ${p.rest_if.join(' o ')}.`;
   const foot = [];

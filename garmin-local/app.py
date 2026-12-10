@@ -1104,6 +1104,10 @@ def fitness_data():
             prof["bike_hr"] = forma.bike_hr_model(acts, date.today())
         except Exception:
             log("ERROR", "Relación pulso–potencia de bici: error al calcularla", exc=True)
+        try:
+            prof["bike_check"] = forma.bike_hr_check(acts, date.today())
+        except Exception:
+            log("ERROR", "Comparación de pulso real y esperado en bici: error al calcularla", exc=True)
         plan = forma.recommend(rows, info, date.today().isoformat(), zones, ftp, prof)
         if plan:
             plan["ftp_src"] = ftp_src
