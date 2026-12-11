@@ -416,7 +416,8 @@ def sport_versions(kind, z, ftp, prof, run_block):
     """La sesión del día en cada deporte: rodillo, elíptica, carrera, cinta y natación.
 
     Bici por potencia (FTP) y pulso; elíptica, carrera y cinta por pulso (tus zonas de Garmin);
-    natación por tus ritmos por 100 m del último año (el pulso de muñeca en el agua no es fiable).
+    natación por tus ritmos por 100 m del último año (el pulso de muñeca en el agua no es fiable)
+    y siempre seguida de elíptica o cinta, como sesión completa.
     """
     if kind == "descanso":
         return []
@@ -458,16 +459,16 @@ def sport_versions(kind, z, ftp, prof, run_block):
     def swim_pace(kind_):
         if not sw_mid:
             return None
-        return {"rec": f"{_pace(sw_easy + 5)} o más lento",
+        return {"recuperacion": f"{_pace(sw_easy + 5)} o más lento",
                 "suave": f"{_pace(sw_easy)} o más lento",
                 "aerobico": f"{_pace(sw_mid)}–{_pace(sw_easy)}",
                 "larga": f"{_pace(sw_mid)}–{_pace(sw_easy)}",
                 "umbral": f"{_pace(sw_fast - 4)}–{_pace(sw_fast)}",
                 "vo2": f"{_pace(sw_fast - 10)}–{_pace(sw_fast - 5)}"}[kind_]
 
-    def v(sport, minutes=None, power=None, heart=None, pace=None, steps=(), note=None, ok=True):
+    def v(sport, minutes=None, power=None, heart=None, pace=None, steps=(), note=None, ok=True, hr_label=None):
         return {"sport": sport, "minutes": minutes, "power": power, "hr": heart, "pace": pace,
-                "steps": list(steps), "note": note, "ok": ok}
+                "steps": list(steps), "note": note, "ok": ok, "hr_label": hr_label}
 
     run_hr = prof.get("run_hr")
     run_note = (f"Ve por pulso: tus carreras del último año van de media a {round(run_hr)} ppm, así que irás bastante más lento de lo habitual. Si hace falta para no pasarte, camina a ratos."
@@ -485,13 +486,35 @@ def sport_versions(kind, z, ftp, prof, run_block):
             st_.insert(0, f"Pon la cinta al {incline} de inclinación (simula el aire de la calle).")
         return v(sport, minutes, None, heart, None, st_, run_note if kind in ("suave", "aerobico", "larga") else None)
 
+    def swim(swim_min, swim_steps, dry_min, dry_hr, dry_steps, walk=False):
+        """Natación y, después, elíptica o cinta (o repartido entre las dos): sesión completa.
+
+        El ritmo es para la piscina; el pulso, para la elíptica o la cinta (en el agua el
+        pulso de muñeca no es fiable). La duración es el total de las dos partes.
+        """
+        if run_block and not walk:
+            cinta = f"solo caminando con 6–10 % de inclinación (hoy sin correr: {run_block})"
+        elif walk:
+            cinta = "caminando con 5–8 % de inclinación"
+        else:
+            cinta = "trote con 1 % de inclinación"
+        # Las líneas que acaban en «:» son encabezados de cada parte (la pantalla no las numera)
+        st_ = [f"Piscina, {swim_min[0]}–{swim_min[1]} min:"] + list(swim_steps)
+        st_ += [f"Después, {dry_min[0]}–{dry_min[1]} min en elíptica o cinta, o repartidos entre las dos:"]
+        st_ += list(dry_steps) + [f"Si eliges cinta: {cinta}."]
+        return v("Natación", [swim_min[0] + dry_min[0], swim_min[1] + dry_min[1]], None, dry_hr,
+                 swim_pace(kind), st_,
+                 "Sesión completa: piscina y después elíptica o cinta. El ritmo es para la piscina y el pulso para la elíptica o la cinta.",
+                 hr_label="Pulso en elíptica / cinta")
+
     if kind == "recuperacion":
         return [
             v("Rodillo", [30, 45], pw(.50, .60), bhr(.50, .60, easy_cap, floor=False), None, ["Muy suave, cadencia alta y cómoda.", "Sin ningún cambio de ritmo."]),
             v("Elíptica", [30, 40], None, easy_cap, None, ["Resistencia baja y movimiento fluido.", "Debes poder hablar sin esfuerzo."]),
             v("Carrera", None, None, None, None, [], "Hoy no: el impacto de correr no ayuda a recuperar.", ok=False),
             v("Cinta", [30, 40], None, easy_cap, None, ["Caminar a paso vivo con 5–8 % de inclinación.", "Sin correr."]),
-            v("Natación", [20, 30], None, None, swim_pace("rec"), ["Nado continuo muy suave, con algún largo de técnica o espalda.", "Respiración cómoda cada 3 brazadas."]),
+            swim([20, 25], ["Nado continuo muy suave, con algún largo de técnica o espalda.", "Respiración cómoda cada 3 brazadas."],
+                 [15, 20], easy_cap, ["Muy suave, resistencia baja: solo soltar piernas."], walk=True),
         ]
     if kind == "suave":
         return [
@@ -499,7 +522,8 @@ def sport_versions(kind, z, ftp, prof, run_block):
             v("Elíptica", [50, 60], None, easy_cap, None, ["10 min suaves para entrar en calor.", "40–50 min constantes, resistencia moderada.", "Debes poder hablar todo el rato."]),
             running("Carrera", [35, 45], easy_cap, ["Trote muy suave y constante.", "Si el pulso se pasa del límite, camina hasta que baje."]),
             running("Cinta", [35, 45], easy_cap, ["Trote muy suave y constante.", "Si el pulso se pasa del límite, baja la velocidad o camina."], "1 %"),
-            v("Natación", [30, 40], None, None, swim_pace("suave"), ["Nado continuo y relajado, sin series.", "Si quieres, 4 × 50 m de técnica a mitad."]),
+            swim([25, 30], ["Nado continuo y relajado, sin series.", "Si quieres, 4 × 50 m de técnica a mitad."],
+                 [25, 30], easy_cap, ["Constante y fácil, debajo del pulso indicado."]),
         ]
     if kind == "aerobico":
         return [
@@ -507,17 +531,21 @@ def sport_versions(kind, z, ftp, prof, run_block):
             v("Elíptica", [60, 75], None, zone2, None, ["10 min de calentamiento.", "45–60 min en zona 2, resistencia constante.", "5 min soltando."]),
             running("Carrera", [45, 60], zone2, ["10 min de trote muy suave.", "30–45 min en zona 2.", "5 min caminando."]),
             running("Cinta", [45, 60], zone2, ["10 min de trote muy suave.", "30–45 min en zona 2.", "5 min caminando."], "1 %"),
-            v("Natación", [40, 50], None, None, swim_pace("aerobico"),
-              ["200 m suaves de calentamiento.", "4 × 400 m con 30 s de descanso, a ritmo constante.", "200 m suaves."]),
+            swim([30, 35], ["200 m suaves de calentamiento.", "3 × 400 m con 30 s de descanso, a ritmo constante.", "100 m suaves."],
+                 [35, 45], zone2, ["Zona 2 constante desde el principio: ya vienes caliente.", "5 min soltando al final."]),
         ]
     if kind == "larga":
         return [
             v("Bici", [120, 180], pw(.60, .72), bhr(.60, .72, hr(None, z3 - 1 if z3 else None), floor=False), None,
               ["Mejor en exterior. Ritmo cómodo todo el tiempo, sin cebarte en las subidas.", "Come algo cada 45 min y bebe cada 15–20 min."]),
+            v("Rodillo", [90, 120], pw(.65, .75), bhr(.65, .75, hr(None, z3 - 1 if z3 else None), floor=False), None,
+              ["10 min de calentamiento.", "75–105 min constantes en zona 2, sin picos: en rodillo no hay bajadas, por eso es más corto y algo más intenso que en exterior.",
+               "Cada 20 min, 1 min de pie y cambia de postura.", "Ventilador, bebe cada 15 min y come algo pasada la hora.", "5 min soltando."], bike_note),
             v("Elíptica", [75, 90], None, zone2, None, ["Ritmo constante en zona 2.", "Bebe cada 15–20 min."]),
             running("Carrera", [70, 90], hr(None, z3 - 1 if z3 else None), ["Muy tranquilo, la mayor parte en zona 2.", "Bebe si pasa de 75 min."]),
             running("Cinta", [60, 75], zone2, ["Constante en zona 2.", "Cambia la inclinación entre 1 y 3 % cada 10 min para no cargar siempre igual."], "1 %"),
-            v("Natación", [50, 60], None, None, swim_pace("larga"), ["Nado continuo largo, o 3 × 800 m con 45 s de descanso."]),
+            swim([40, 50], ["Nado continuo largo, o 3 × 600 m con 45 s de descanso."],
+                 [50, 70], zone2, ["Zona 2 constante; si repartes, por ejemplo 30 min de elíptica y 30 de cinta.", "Bebe cada 15–20 min."]),
         ]
     if kind == "umbral":
         return [
@@ -529,8 +557,8 @@ def sport_versions(kind, z, ftp, prof, run_block):
                     ["15 min de trote suave con 4 aceleraciones cortas.", "3 × 8 min en zona 4, con 3 min de trote suave entre series.", "10 min soltando."]),
             running("Cinta", [55, 65], zone4,
                     ["15 min de trote suave.", "3 × 8 min en zona 4, con 3 min de trote suave entre series.", "10 min soltando."], "1 %"),
-            v("Natación", [45, 55], None, None, swim_pace("umbral"),
-              ["300 m suaves y 4 × 50 m progresivos.", "6 × 200 m al ritmo indicado, con 30 s de descanso.", "200 m suaves."]),
+            swim([40, 45], ["300 m suaves y 4 × 50 m progresivos.", "5 × 200 m al ritmo indicado, con 30 s de descanso.", "200 m suaves."],
+                 [20, 30], zone2, ["La parte dura ya está hecha en el agua: aquí, zona 2 sin series."]),
         ]
     if kind == "vo2":
         return [
@@ -542,8 +570,8 @@ def sport_versions(kind, z, ftp, prof, run_block):
                     ["15 min de trote suave con 4 aceleraciones cortas.", "5 × 3 min fuertes, con 3 min de trote suave entre series.", "10 min soltando."]),
             running("Cinta", [50, 60], zone5,
                     ["15 min de trote suave.", "5 × 3 min fuertes, con 3 min de trote suave entre series.", "10 min soltando."], "2 %"),
-            v("Natación", [40, 50], None, None, swim_pace("vo2"),
-              ["300 m suaves y 4 × 50 m progresivos.", "10 × 100 m al ritmo indicado, con 20–30 s de descanso.", "200 m suaves."]),
+            swim([35, 45], ["300 m suaves y 4 × 50 m progresivos.", "8 × 100 m al ritmo indicado, con 20–30 s de descanso.", "200 m suaves."],
+                 [20, 30], zone2, ["La parte dura ya está hecha en el agua: aquí, zona 2 sin series."]),
         ]
     return []
 

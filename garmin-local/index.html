@@ -160,6 +160,8 @@ input[type=checkbox]{accent-color:var(--accent)}
 .plan-steps{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:0;font-size:15px;counter-reset:s}
 .plan-steps li{padding:8px 0 8px 30px;border-top:1px solid var(--line);position:relative;counter-increment:s}
 .plan-steps li::before{content:counter(s);position:absolute;left:0;top:8px;width:20px;font-weight:800;font-stretch:62%;font-size:17px;color:var(--zc)}
+.plan-steps li.sub{counter-increment:none;padding-left:0;font-weight:700;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.plan-steps li.sub::before{content:none}
 .reasons{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
 .reasons li{display:flex;gap:10px;align-items:baseline;font-size:15px;padding:8px 0;border-top:1px solid var(--line)}
 .reasons li::before{content:"";flex:none;width:8px;height:8px;border-radius:2px;background:var(--c5);transform:translateY(-1px)}
@@ -496,7 +498,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
               <dt>Señal de alerta</dt>
               <dd>VFC del día al menos un 15 % por debajo de su media de 7 días junto con FC en reposo por encima de tu media de 60 días más una desviación típica.</dd>
               <dt>Entreno recomendado</dt>
-              <dd>Reglas, de más a menos restrictivas. <b>Descanso</b>: VFC 4 o más noches por debajo de tu rango; VFC baja y FC en reposo alta varios días; 6 o más días seguidos con señales de fatiga; frescura por debajo de −30 % con la VFC media baja; o menos de 5,5 h de sueño con recuperación baja. <b>Recuperación</b>: VFC 2–3 noches baja, o frescura por debajo de −40 %. <b>Suave</b>: una noche de VFC baja, FC en reposo alta, frescura entre −30 y −40 %, ratio agudo:crónico por encima de 1,5, 2 o más sesiones duras en 3 días, una dura ayer o semana muy monótona. <b>Salida larga</b>: sábado o domingo sin una salida de 2 h o más en la última semana. <b>Calidad</b> (umbral o VO2máx): recuperado, menos de 2 sesiones duras en 7 días y ninguna en los 2 últimos. Si no, <b>zona 2</b>. Sesión dura = efecto aeróbico de Garmin de 4 o más, o anaeróbico de 2,5 o más. La frescura en % solo cuenta con forma física de 30 o más. Cada sesión se da en cinco versiones: rodillo y bici por potencia (% de tu FTP) y pulso (ver «Pulso en bici»); elíptica, carrera y cinta por pulso; natación por tus ritmos por 100 m del último año (rápido = percentil 20, medio = mediana, fácil = percentil 80). No propone correr si hiciste una carrera dura en las últimas 48 h, ni series de carrera si corriste en los dos últimos días; ni carrera en días de recuperación.</dd>
+              <dd>Reglas, de más a menos restrictivas. <b>Descanso</b>: VFC 4 o más noches por debajo de tu rango; VFC baja y FC en reposo alta varios días; 6 o más días seguidos con señales de fatiga; frescura por debajo de −30 % con la VFC media baja; o menos de 5,5 h de sueño con recuperación baja. <b>Recuperación</b>: VFC 2–3 noches baja, o frescura por debajo de −40 %. <b>Suave</b>: una noche de VFC baja, FC en reposo alta, frescura entre −30 y −40 %, ratio agudo:crónico por encima de 1,5, 2 o más sesiones duras en 3 días, una dura ayer o semana muy monótona. <b>Salida larga</b>: sábado o domingo sin una salida de 2 h o más en la última semana. <b>Calidad</b> (umbral o VO2máx): recuperado, menos de 2 sesiones duras en 7 días y ninguna en los 2 últimos. Si no, <b>zona 2</b>. Sesión dura = efecto aeróbico de Garmin de 4 o más, o anaeróbico de 2,5 o más. La frescura en % solo cuenta con forma física de 30 o más. Cada sesión se da en cinco versiones: rodillo y bici por potencia (% de tu FTP) y pulso (ver «Pulso en bici»); elíptica, carrera y cinta por pulso; natación por tus ritmos por 100 m del último año (rápido = percentil 20, medio = mediana, fácil = percentil 80), siempre seguida de elíptica o cinta (o las dos) por pulso, como sesión completa: en los días de series, la parte dura va en el agua y la de seco es zona 2. La salida larga tiene además versión de rodillo, más corta (90–120 min) y algo más intensa (65–75 % del FTP) que en exterior, porque en rodillo no hay bajadas. No propone correr si hiciste una carrera dura en las últimas 48 h, ni series de carrera si corriste en los dos últimos días; ni carrera en días de recuperación.</dd>
               <dt>Pulso en bici</dt>
               <dd>Tus zonas de pulso de Garmin son generales y salen sobre todo de correr; en bici el pulso va más bajo al mismo esfuerzo. Por eso, en rodillo y bici el pulso objetivo sale de tus sesiones de bici de las últimas 6 semanas (hasta 90 días si hay pocas): regresión lineal ponderada <code>pulso = a + b × vatios</code> con la FC media y la potencia media de cada sesión de 20 min o más (las dos cuentan igual los ratos sin pedalear). Cada sesión pesa sus minutos × <code>0,5^(días / 21)</code>, así que las recientes cuentan más. Se descartan las que quedan a más de 15 ppm de la recta (sensor que falla) y se limita la pendiente a 0,15–0,8 ppm/W. Hacen falta 3 sesiones; si todas van a potencias parecidas (menos de 20 W de diferencia), se usa una pendiente típica de 0,4 ppm/W que pasa por tu media. Después, a los vatios del entreno se les aplica la recta. Si no hay datos, se usan tus zonas de Garmin, pero solo como máximo. En las series cortas el pulso tarda en subir: manda la potencia.</dd>
               <dt>Pulso en bici frente al esperado</dt>
@@ -875,13 +877,13 @@ function renderPlan(p){
   if (v.ok){
     if (v.minutes) nums.push(['Duración', `${nf(v.minutes[0])}–${nf(v.minutes[1])} min`]);
     const pw = rangeText(v.power, 'W'); if (pw) nums.push(['Potencia', pw]);
-    const hr = rangeText(v.hr, 'ppm'); if (hr) nums.push(['Pulso', hr]);
+    const hr = rangeText(v.hr, 'ppm'); if (hr) nums.push([v.hr_label || 'Pulso', hr]);
     if (v.pace) nums.push(['Ritmo por 100 m', v.pace]);
   }
   $('#planNums').innerHTML = nums.map(([l, val]) => `<div><span class="label">${l}</span><b>${esc(val)}</b></div>`).join('');
   $('#planNums').hidden = !nums.length;
   const steps = sports.length ? (v.steps || []) : (p.steps || []);
-  $('#planSteps').innerHTML = steps.map(s => `<li>${esc(s)}</li>`).join('');
+  $('#planSteps').innerHTML = steps.map(s => s.endsWith(':') ? `<li class="sub">${esc(s.slice(0, -1))}</li>` : `<li>${esc(s)}</li>`).join('');
   $('#planSteps').parentElement.hidden = !steps.length;
   $('#reasons').innerHTML = (p.why || []).map(x => `<li class="${LV[x.level] || ''}">${esc(x.text)}</li>`).join('');
   const bc = p.bike_check || [];
@@ -896,7 +898,7 @@ function renderPlan(p){
   if (bk) foot.push(`En rodillo y bici, pulso según tus ${nf(bk.n)} sesiones de bici con pulso y potencia desde el ${fdate(bk.since)}: pulso ≈ ${nf(bk.a)} + ${nf(bk.b, 2)} × vatios (±${nf(bk.spread, 1)} ppm).`);
   else if (p.ftp) foot.push('En bici no hay sesiones recientes con pulso y potencia: el pulso sale de tus zonas de Garmin y solo como máximo, porque en bici suele ir más bajo.');
   if (p.zones_source) foot.push(`${p.ftp ? 'En elíptica y carrera, pulso' : 'Pulso'} según ${p.zones_source}.`);
-  if (sports.some(s => s.pace)) foot.push('Natación por tus ritmos del último año: el pulso de muñeca en el agua no es fiable.');
+  if (sports.some(s => s.pace)) foot.push('Natación por tus ritmos del último año, y después elíptica o cinta por pulso: en el agua el pulso de muñeca no es fiable.');
   foot.push('Se recalcula cada vez que pulsas Actualizar. Si ese día ya has entrenado, te propone el de mañana.');
   $('#planFoot').textContent = foot.join(' ');
 }
