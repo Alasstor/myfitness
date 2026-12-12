@@ -622,6 +622,13 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     # Recuperación: la noche más reciente medida (hoy por la mañana, o la última que haya)
     morning = R.get(target.isoformat()) if not trained_today else None
     rec = morning if morning and morning.get("hrv") is not None else R.get(today) or st
+    # Sin VFC ni FC en reposo de la noche (el reloj aún no ha sincronizado): la última noche medida
+    pend = (prof or {}).get("night_pending")
+    if rec.get("hrv") is None and rec.get("rhr") is None:
+        prev_night = next((R[x] for x in sorted(R, reverse=True) if x <= today
+                           and (R[x].get("hrv") is not None or R[x].get("rhr") is not None)), None)
+        if prev_night:
+            rec = prev_night
     hrv, lo, hi, hrv7 = rec.get("hrv"), rec.get("hrv_lo"), rec.get("hrv_hi"), rec.get("hrv7")
     rhr, base, sd = rec.get("rhr"), rec.get("rhr_base"), rec.get("rhr_sd")
     sleep = rec.get("sleep")
@@ -648,6 +655,12 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
 
     def add(level, text):
         why.append({"level": level, "text": text})
+
+    if pend and not trained_today:
+        d_ = date.fromisoformat(rec.get("day") or today)
+        add("warn", f"Aún no están los datos de esta noche (el reloj no los ha sincronizado): el entreno sale "
+                    f"con los de la noche del {DIAS[d_.weekday()]} {d_.day}. Sincroniza el reloj con Garmin "
+                    f"Connect y vuelve a pulsar Actualizar.")
 
     # La frescura en % solo es fiable con algo de forma física acumulada
     form_ok = form is not None and (st.get("ctl") or 0) >= 30
@@ -790,7 +803,7 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         if lo is not None:
             rest_if.append(f"tu VFC de esa noche sale por debajo de {_es(lo, 1)} ms")
         if base is not None and sd is not None:
-            rest_if.append(f"tu FC en reposo llega a {round(base + sd)} ppm o más")
+            rest_if.append(f"tu FC en reposo llega a {math.floor(base + sd) + 1} ppm o más")
 
     # Carrera: el impacto necesita unas 48 h tras una carrera dura
     RUN = ("running", "treadmill_running", "trail_running", "track_running", "street_running")

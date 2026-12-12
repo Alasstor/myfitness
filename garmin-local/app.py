@@ -977,6 +977,16 @@ def fitness_data():
     hrv = daily("hrv")
     sleep = daily("sleep", pre["sleep"]["scale"] if "sleep" in pre else 1)
 
+    # Si el reloj aún no ha sincronizado la noche, el resumen de hoy de Garmin solo trae unos
+    # minutos desde las 00:00 y su «FC en reposo» es provisional (puede salir varios ppm más alta).
+    # Mientras no esté el sueño de hoy, no se usa la FC en reposo de hoy.
+    night_pending = night_pending_info(date.today().isoformat())
+    if night_pending:
+        night_pending["rhr"] = rhr.pop(date.today().isoformat(), None)
+        log("INFO", "Datos de esta noche aún sin sincronizar (resumen de hoy con "
+                    f"{night_pending['minutes']} min): no se usa la FC en reposo provisional de hoy "
+                    f"({night_pending['rhr']})")
+
     if st["fc_max"]:
         hr_max, hr_max_src = st["fc_max"], "tu ajuste"
     else:
@@ -1093,7 +1103,7 @@ def fitness_data():
         runs_hr = [a["averageHR"] for a in acts
                    if (a.get("activityType") or {}).get("typeKey") in ("running", "treadmill_running", "trail_running")
                    and a.get("averageHR") and (a.get("duration") or 0) >= 1200 and (a.get("startTimeLocal") or "") >= year_ago]
-        prof = {}
+        prof = {"night_pending": night_pending}
         if len(swim) >= 5:
             q = statistics.quantiles(swim, n=20)
             prof.update(swim_fast=q[3], swim_mid=statistics.median(swim), swim_easy=q[15])
@@ -1160,6 +1170,25 @@ def resolve_presets(fields):
             res.append({"id": p["id"], "label": p["label"], "unit": p["unit"], "dec": p["dec"],
                         "scale": p.get("scale", 1), "grams": p.get("grams", False), "field": found})
     return res
+
+
+def night_pending_info(day):
+    """¿Falta la noche de ese día? Sí si Garmin aún no tiene el sueño de ese día (va por fecha de
+    despertar) y el resumen diario cubre menos de 4 h: el reloj no ha sincronizado la noche.
+    Devuelve {"minutes": minutos que cubre el resumen} o None."""
+    con = db()
+    rows = dict(con.execute("SELECT dataset, json FROM daily WHERE day=? AND dataset IN ('summary','sleep')",
+                            (day,)).fetchall())
+    con.close()
+    if "summary" not in rows:
+        return None
+    sl = flatten(json.loads(rows["sleep"])) if "sleep" in rows else {}
+    if sl.get("sleepTimeSeconds"):
+        return None
+    ms = flatten(json.loads(rows["summary"])).get("wellnessChronology.totalDurationInMillis")
+    if ms is None or ms >= 4 * 3600 * 1000:
+        return None
+    return {"minutes": round(ms / 60000)}
 
 
 def series(field, start, end):
