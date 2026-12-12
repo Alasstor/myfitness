@@ -1121,6 +1121,10 @@ def fitness_data():
         plan = forma.recommend(rows, info, date.today().isoformat(), zones, ftp, prof)
         if plan:
             plan["ftp_src"] = ftp_src
+            try:
+                plan["night"] = night_status(rows, night_pending)
+            except Exception:
+                log("ERROR", "Estado de los datos de esta noche: error al calcularlo", exc=True)
         val = {
             "rows": rows, "readiness": forma.readiness(rows), "acts": info, "trimps": trimps, "plan": plan,
             "reliable_from": (date.fromisoformat(min(loads)) + timedelta(days=42)).isoformat() if loads else None,
@@ -1189,6 +1193,29 @@ def night_pending_info(day):
     if ms is None or ms >= 4 * 3600 * 1000:
         return None
     return {"minutes": round(ms / 60000)}
+
+
+def night_status(rows, pending):
+    """Qué hay descargado de la noche de hoy (sueño, VFC, FC en reposo) y a qué hora se descargó.
+
+    status: "ok" (hay sueño o VFC de hoy), "pending" (el reloj aún no ha sincronizado la noche)
+    o "missing" (no hay nada de esta noche, por ejemplo si dormiste sin el reloj).
+    """
+    today = date.today().isoformat()
+    r = next((x for x in rows if x.get("day") == today), {}) or {}
+    con = db()
+    up = con.execute("SELECT max(updated) FROM daily WHERE day=? AND dataset IN ('sleep','hrv','summary')",
+                     (today,)).fetchone()[0]
+    con.close()
+    out = {"day": today, "sleep": r.get("sleep"), "hrv": r.get("hrv"), "rhr": r.get("rhr"),
+           "at": datetime.fromtimestamp(up).strftime("%H:%M") if up else None}
+    if pending:
+        out["status"] = "pending"
+    elif out["sleep"] is not None or out["hrv"] is not None:
+        out["status"] = "ok"
+    else:
+        out["status"] = "missing"
+    return out
 
 
 def series(field, start, end):

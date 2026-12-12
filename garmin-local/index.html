@@ -162,6 +162,10 @@ input[type=checkbox]{accent-color:var(--accent)}
 .plan-steps li::before{content:counter(s);position:absolute;left:0;top:8px;width:20px;font-weight:800;font-stretch:62%;font-size:17px;color:var(--zc)}
 .plan-steps li.sub{counter-increment:none;padding-left:0;font-weight:700;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .plan-steps li.sub::before{content:none}
+.night{margin:0 0 10px;font-size:14px;color:var(--muted)}
+.night b{color:var(--ink)}
+.night .ok{color:var(--ok);font-weight:700}
+.night.warn,.night.warn b{color:var(--warn)}
 .reasons{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
 .reasons li{display:flex;gap:10px;align-items:baseline;font-size:15px;padding:8px 0;border-top:1px solid var(--line)}
 .reasons li::before{content:"";flex:none;width:8px;height:8px;border-radius:2px;background:var(--c5);transform:translateY(-1px)}
@@ -399,6 +403,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
         <div class="today" data-pane="hoy">
           <section class="plan" id="plan">
             <div class="plan-head">
+              <p class="night" id="planNight" hidden></p>
               <span id="planDay">Entreno recomendado</span>
               <h2 class="plan-title" id="planTitle">—</h2>
               <p class="sub" id="planSummary"></p>
@@ -855,6 +860,7 @@ function renderPlan(p){
   const zbox = $('#planZones');
   if (zbox){ zbox.classList.toggle('rest', !ZONE); zbox.querySelectorAll('span').forEach((s, i) => { s.classList.toggle('on', i + 1 === ZONE); s.dataset.n = (KIND[p.kind] || [''])[0]; }); }
   $('#planTitle').textContent = p.title;
+  renderNight(p.night);
   $('#planSummary').textContent = p.summary;
   const k = KIND[p.kind] || ['', ''];
   $('#planChip').className = 'chip ' + k[1]; $('#planChip').textContent = k[0];
@@ -1191,6 +1197,23 @@ function renderCoverage(){
     $('#syncChecks').innerHTML = Object.entries(st.labels).map(([k,l]) => `<label><input type="checkbox" value="${k}" checked> ${esc(l)}</label>`).join('')
       + '<label><input type="checkbox" value="__acts" checked> Actividades</label>'
       + '<label><input type="checkbox" value="__vo2" checked> VO2máx de Garmin (descarga el archivo de cada actividad de carrera o bici; tarda más)</label>';
+  }
+}
+// Qué hay descargado de esta noche: así se sabe si el entreno usa los datos de hoy
+function renderNight(nt){
+  const el = $('#planNight');
+  el.hidden = !nt; if (!nt) return;
+  const hm = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
+  const at = nt.at ? ` · descargado a las ${nt.at}` : '';
+  el.classList.toggle('warn', nt.status !== 'ok');
+  if (nt.status === 'pending') {
+    el.innerHTML = `<b>Esta noche:</b> pendiente. El reloj aún no ha pasado el sueño a Garmin Connect: sincronízalo y pulsa Actualizar.`;
+  } else if (nt.status === 'missing') {
+    el.innerHTML = `<b>Esta noche:</b> sin datos de sueño ni de VFC (¿dormiste sin el reloj?). El entreno usa la última noche medida.`;
+  } else {
+    const parts = [`sueño ${nt.sleep != null ? hm(nt.sleep) : '—'}`, `VFC ${nt.hrv != null ? nf(nt.hrv) + ' ms' : '—'}`,
+                   `FC en reposo ${nt.rhr != null ? nf(nt.rhr) + ' ppm' : '—'}`];
+    el.innerHTML = `<b>Esta noche:</b> ${esc(parts.join(' · '))} <span class="ok">✓</span>${esc(at)}`;
   }
 }
 function renderSync(){
