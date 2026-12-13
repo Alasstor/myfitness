@@ -735,7 +735,9 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     if kind is None and target.weekday() >= 5 and days_since_long >= 6:
         kind = "larga"
         add("ok", f"Tu última salida de 2 horas o más fue hace {days_since_long if days_since_long < 99 else 'mucho'} días. Las salidas largas son lo que más te ha hecho mejorar en bici.")
-    if kind is None and ready and not load_cap and hard7 < 2 and days_since_hard >= 2:
+    goal = weekly_goal(rows, target, (prof or {}).get("goal_ramp"))
+    max_hard = 1 if goal and goal["deload"] else 2   # en semana de descarga, una sola sesión dura
+    if kind is None and ready and not load_cap and hard7 < max_hard and days_since_hard >= 2:
         kind = "vo2" if (hrv7_high and days_since_hard >= 4) else "umbral"
         add("ok", "Estás recuperado: VFC y FC en reposo en tu rango normal.")
         add("ok", f"Llevas {hard7} sesiones duras esta semana; en tus mejores bloques hacías unas 2.")
@@ -828,15 +830,113 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     elif runs2 and kind in ("umbral", "vo2"):
         run_block = "corriste en los dos últimos días: mejor no sumar series de impacto"
     sports = sport_versions(kind, z, ftp, prof or {}, run_block)
+    apply_goal(sports, kind, goal)
+    if goal and kind in ("aerobico", "larga"):
+        add("ok", {"detras": "Vas por detrás de tu objetivo de la semana: hoy, la duración larga.",
+                   "en_camino": "Vas en camino con tu objetivo de la semana.",
+                   "delante": "Vas por delante de tu objetivo de la semana: hoy basta con la duración corta.",
+                   "cumplido": "Ya has cumplido la carga de la semana: hoy, la duración corta."}[goal["status"]]
+            if not goal["deload"] else "Semana de descarga: duración corta para asimilar lo de las últimas semanas.")
     return {
         "day": target.isoformat(),
         "label": ("Hoy" if not trained_today else "Mañana") + f", {DIAS[target.weekday()]} {target.day} de {MESES[target.month - 1]}",
         "trained_today": trained_today, "kind": kind, **P, "sports": sports,
         "why": why, "rest_if": rest_if, "ftp": ftp, "zones_source": z.get("source"),
         "bike_hr": (prof or {}).get("bike_hr"), "bike_check": (prof or {}).get("bike_check"),
+        "goal": goal,
         "state": {"streak": streak, "hard3": hard3, "hard7": hard7, "days_since_long": days_since_long if days_since_long < 99 else None,
                   "form": round(form, 1) if form is not None else None, "hrv": hrv, "hrv_lo": lo, "rhr": rhr},
     }
+
+
+# ---------------------------------------------------------------- objetivo: subir la forma
+
+GOAL_K = (41 / 42) ** 7     # cuánto queda de la forma física tras 7 días sin cargar (media de 42 días)
+GOAL_DELOAD = -4            # semana de descarga: la forma física baja unos 4 puntos para asimilar
+GOAL_BUILD_MIN = 1.5        # una semana «de subida» es la que subió al menos 1,5 puntos
+GOAL_BUILD_WEEKS = 3        # tras 3 semanas de subida seguidas, una de descarga
+
+
+def weekly_goal(rows, target, ramp):
+    """Objetivo de la semana para subir la forma física (CTL) unos `ramp` puntos.
+
+    Semana de lunes a domingo. Forma física al empezar la semana = la del domingo anterior (F0).
+    Como la forma física es una media exponencial de 42 días de la carga diaria, para acabar el
+    domingo en F1 hace falta una carga media diaria L = (F1 − F0 × k) / (1 − k), con
+    k = (41/42)^7 ≈ 0,845; carga de la semana = 7 × L. F1 = F0 + ramp, salvo en semana de
+    descarga (tras 3 semanas seguidas subiendo al menos 1,5 puntos), en la que F1 = F0 − 4.
+    Lo que falta se reparte entre los días que quedan (incluido el del entreno) y se compara con
+    la media de la semana: 15 % o más por encima = vas por detrás; 15 % o más por debajo = vas
+    por delante. target: date del entreno. Devuelve None si no hay datos o ramp es 0.
+    """
+    if not ramp or not rows:
+        return None
+    R = {r["day"]: r for r in rows}
+    monday = target - timedelta(days=target.weekday())
+
+    def ctl_at(d):
+        r = R.get(d.isoformat())
+        return r.get("ctl") if r else None
+
+    f0 = ctl_at(monday - timedelta(days=1))
+    if f0 is None or f0 < 10:
+        return None
+    builds = 0
+    for w in range(1, 9):
+        end = monday - timedelta(days=1 + 7 * (w - 1))
+        a, b = ctl_at(end - timedelta(days=7)), ctl_at(end)
+        if a is None or b is None or b - a < GOAL_BUILD_MIN:
+            break
+        builds += 1
+    deload = builds >= GOAL_BUILD_WEEKS
+    f1 = f0 + (GOAL_DELOAD if deload else ramp)
+    daily = max(0.0, (f1 - f0 * GOAL_K) / (1 - GOAL_K))
+    week_load = 7 * daily
+    done = sum((R.get((monday + timedelta(days=i)).isoformat()) or {}).get("load") or 0
+               for i in range(target.weekday()))
+    days_left = 7 - target.weekday()
+    need = max(0.0, week_load - done)
+    per_day = need / days_left
+    ratio = per_day / daily if daily else 0
+    if need <= 0:
+        status, bias = "cumplido", "bajo"
+    elif ratio >= 1.35:
+        status, bias = "detras", "muy alto"
+    elif ratio >= 1.15:
+        status, bias = "detras", "alto"
+    elif ratio <= 0.85:
+        status, bias = "delante", "bajo"
+    else:
+        status, bias = "en_camino", "medio"
+    if deload:
+        bias = "bajo"
+    return {"ramp": ramp, "deload": deload, "builds": builds, "week_start": monday.isoformat(),
+            "ctl_start": round(f0, 1), "ctl_goal": round(f1, 1), "ctl_now": round(ctl_at(target - timedelta(days=1)) or f0, 1),
+            "week_load": round(week_load), "done": round(done), "need": round(need), "days_left": days_left,
+            "per_day": round(per_day), "avg_day": round(daily), "status": status, "bias": bias}
+
+
+def apply_goal(versions, kind, goal):
+    """Elige la duración de las sesiones de volumen (zona 2 y salida larga) según el objetivo.
+
+    Por delante o en descarga: la parte baja del rango; en camino: el medio; por detrás: la parte
+    alta; muy por detrás (35 % o más): la parte alta y 15 min más en la sesión de zona 2 (no al
+    correr, por el impacto). Las
+    sesiones de calidad, suaves, de recuperación y el descanso no se tocan.
+    """
+    if not goal or kind not in ("aerobico", "larga"):
+        return
+    for v in versions:
+        m = v.get("minutes")
+        if not m or not v.get("ok", True):
+            continue
+        lo, hi = m
+        x = {"bajo": lo, "medio": 5 * round((lo + hi) / 10), "alto": hi,
+             "muy alto": hi + (15 if kind == "aerobico" and v.get("sport") not in ("Carrera", "Cinta") else 0)}[goal["bias"]]
+        v["minutes_range"] = [lo, hi]
+        v["minutes"] = [x, x]
+        if x > hi:
+            v["steps"] = list(v.get("steps") or []) + [f"Hoy, {x - hi} min más de zona 2 por tu objetivo de la semana."]
 
 
 # ---------------------------------------------------------------- resumen semanal

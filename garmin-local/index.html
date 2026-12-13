@@ -233,6 +233,10 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 td .t{font-size:13px;color:var(--muted)}
 .bike-check{margin-top:18px}
+.goal{margin-top:18px}
+.goal-line{margin:4px 0 8px;font-size:15px}
+.goal .progress{margin:0 0 6px}
+.goal .ok{color:var(--ok)}.goal .warn{color:var(--warn)}
 .bike-check table{min-width:0;font-size:14px}
 .bike-check td.ok{color:var(--ok)}.bike-check td.warn{color:var(--warn)}.bike-check td.bad{color:var(--bad)}
 tbody tr:hover td{background:var(--surface-2)}
@@ -419,6 +423,12 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
             </div>
             <p class="plan-rest" id="planRest" hidden></p>
             <p class="warmup" id="warmup" hidden></p>
+            <div class="goal" id="planGoal" hidden>
+              <span class="label" id="goalTitle">Objetivo de la semana</span>
+              <p class="goal-line" id="goalLine"></p>
+              <div class="progress"><div id="goalBar"></div></div>
+              <p class="note" id="goalNote"></p>
+            </div>
             <div class="bike-check" id="bikeCheck" hidden>
               <span class="label">Tu pulso en bici frente al esperado</span>
               <div class="table-wrap"><table>
@@ -506,6 +516,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
               <dd>Reglas, de más a menos restrictivas. Descanso, recuperación y rodaje suave solo si lo pide el cuerpo (VFC, FC en reposo o sueño); lo que sale solo de la carga quita la intensidad, pero no el entreno. <b>Descanso</b>: VFC 4 o más noches por debajo de tu rango; VFC baja y FC en reposo alta varios días; 6 o más días seguidos con la VFC o la FC en reposo ya alteradas; frescura por debajo de −30 % con la VFC media baja; o menos de 5,5 h de sueño con recuperación baja. <b>Recuperación</b>: VFC 2–3 noches baja; VFC baja y FC en reposo alta a la vez; o frescura por debajo de −40 % con la VFC o la FC en reposo alteradas. <b>Suave</b>: una noche de VFC baja, o FC en reposo alta. <b>Sin intensidad (zona 2 normal)</b>: frescura por debajo de −30 %, ratio agudo:crónico por encima de 1,5, 6 o más días seguidos con carga alta, 2 o más sesiones duras en 3 días, una dura ayer, 5 o más días seguidos o semana muy monótona. <b>Salida larga</b>: sábado o domingo sin una salida de 2 h o más en la última semana. <b>Calidad</b> (umbral o VO2máx): recuperado, menos de 2 sesiones duras en 7 días y ninguna en los 2 últimos. Si no, <b>zona 2</b>. Sesión dura = efecto aeróbico de Garmin de 4 o más, o anaeróbico de 2,5 o más. La frescura en % solo cuenta con forma física de 30 o más. Cada sesión se da en cinco versiones: rodillo y bici por potencia (% de tu FTP) y pulso (ver «Pulso en bici»); elíptica, carrera y cinta por pulso; natación por tus ritmos por 100 m del último año (rápido = percentil 20, medio = mediana, fácil = percentil 80), siempre seguida de elíptica o cinta (o las dos) por pulso, como sesión completa: en los días de series, la parte dura va en el agua y la de seco es zona 2. La salida larga tiene además versión de rodillo, más corta (90–120 min) y algo más intensa (65–75 % del FTP) que en exterior, porque en rodillo no hay bajadas. No propone correr si hiciste una carrera dura en las últimas 48 h, ni series de carrera si corriste en los dos últimos días; ni carrera en días de recuperación.</dd>
               <dt>Pulso en bici</dt>
               <dd>Tus zonas de pulso de Garmin son generales y salen sobre todo de correr; en bici el pulso va más bajo al mismo esfuerzo. Por eso, en rodillo y bici el pulso objetivo sale de tus sesiones de bici de las últimas 6 semanas (hasta 90 días si hay pocas): regresión lineal ponderada <code>pulso = a + b × vatios</code> con la FC media y la potencia media de cada sesión de 20 min o más (las dos cuentan igual los ratos sin pedalear). Cada sesión pesa sus minutos × <code>0,5^(días / 21)</code>, así que las recientes cuentan más. Se descartan las que quedan a más de 15 ppm de la recta (sensor que falla) y se limita la pendiente a 0,15–0,8 ppm/W. Hacen falta 3 sesiones; si todas van a potencias parecidas (menos de 20 W de diferencia), se usa una pendiente típica de 0,4 ppm/W que pasa por tu media. Después, a los vatios del entreno se les aplica la recta. Si no hay datos, se usan tus zonas de Garmin, pero solo como máximo. En las series cortas el pulso tarda en subir: manda la potencia.</dd>
+              <dt>Objetivo: subir la forma</dt>
+              <dd>La app busca que tu forma física suba unos puntos cada semana (3 por defecto; se cambia en Ajustes, y con 0 no hay objetivo). Como la forma física es la media de 42 días de tu carga diaria, para pasar de <code>F0</code> (domingo anterior) a <code>F1 = F0 + puntos</code> el domingo hace falta una carga media diaria <code>L = (F1 − F0 × k) / (1 − k)</code>, con <code>k = (41/42)^7 ≈ 0,845</code>; la carga de la semana es <code>7 × L</code>. Lo que falta se reparte entre los días que quedan: si sale un 15 % o más por encima de la media, vas por detrás y las sesiones de zona 2 y la salida larga van a la parte alta de su rango (35 % o más: además 15 min más en zona 2, salvo corriendo, por el impacto); en camino, al medio; por delante, a la parte baja. Tras 3 semanas seguidas subiendo al menos 1,5 puntos, toca una semana de descarga (<code>F1 = F0 − 4</code>, duraciones cortas y una sola sesión dura). Las sesiones de calidad, suaves, de recuperación y el descanso no cambian: el cuerpo manda sobre el objetivo.</dd>
               <dt>Pulso en bici frente al esperado</dt>
               <dd>Para cada sesión de bici de los últimos 14 días (20 min o más, con pulso y potencia) se calcula el pulso esperado a su potencia media con la recta de «Pulso en bici», pero hecha solo con las sesiones de los días anteriores, para que la sesión no se compare consigo misma. <code>Diferencia = FC media real − esperada</code>. Con 10 ppm o más se avisa, y con 6–9 se marca como «algo». Pulso alto para la potencia suele ser fatiga, calor, deshidratación o el inicio de una enfermedad; pulso bajo, fatiga acumulada (el pulso no sube) o el sensor. Si tu última sesión de bici fue hace 2 días o menos, el aviso aparece en «Por qué». Solo avisa, no cambia el entreno: una sesión suelta puede ser calor o el sensor.</dd>
               <dt>VO2máx de Garmin</dt>
@@ -574,6 +586,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       <label class="note" for="setMax">FC máx</label><input type="text" inputmode="numeric" id="setMax" style="width:80px;flex:none" placeholder="auto">
       <label class="note" for="setRest">FC reposo</label><input type="text" inputmode="numeric" id="setRest" style="width:80px;flex:none" placeholder="auto">
       <label class="note" for="setFtp">FTP</label><input type="text" inputmode="numeric" id="setFtp" style="width:80px;flex:none" placeholder="auto">
+      <label class="note" for="setGoal" title="Puntos de forma física que intenta subir cada semana. 0 = sin objetivo.">Subir forma/sem.</label><input type="text" inputmode="numeric" id="setGoal" style="width:60px;flex:none" placeholder="3">
       <select id="setSex" aria-label="Sexo"><option value="h">Hombre</option><option value="m">Mujer</option></select>
       <button class="btn small primary" id="btnSaveSettings">Guardar</button>
     </div>
@@ -881,7 +894,9 @@ function renderPlan(p){
   $('#planNote').hidden = !v.note; $('#planNote').textContent = v.note || '';
   const nums = [];
   if (v.ok){
-    if (v.minutes) nums.push(['Duración', `${nf(v.minutes[0])}–${nf(v.minutes[1])} min`]);
+    if (v.minutes) nums.push(v.minutes[0] === v.minutes[1]
+      ? [`Duración${v.minutes_range ? ` · rango ${nf(v.minutes_range[0])}–${nf(v.minutes_range[1])}` : ''}`, `${nf(v.minutes[0])} min`]
+      : ['Duración', `${nf(v.minutes[0])}–${nf(v.minutes[1])} min`]);
     const pw = rangeText(v.power, 'W'); if (pw) nums.push(['Potencia', pw]);
     const hr = rangeText(v.hr, 'ppm'); if (hr) nums.push([v.hr_label || 'Pulso', hr]);
     if (v.pace) nums.push(['Ritmo por 100 m', v.pace]);
@@ -892,6 +907,7 @@ function renderPlan(p){
   $('#planSteps').innerHTML = steps.map(s => s.endsWith(':') ? `<li class="sub">${esc(s.slice(0, -1))}</li>` : `<li>${esc(s)}</li>`).join('');
   $('#planSteps').parentElement.hidden = !steps.length;
   $('#reasons').innerHTML = (p.why || []).map(x => `<li class="${LV[x.level] || ''}">${esc(x.text)}</li>`).join('');
+  renderGoal(p.goal);
   const bc = p.bike_check || [];
   $('#bikeCheck').hidden = !bc.length;
   $('#bikeCheckBody').innerHTML = bc.map(c => `<tr><td>${esc(fdate(c.day))}</td><td class="num">${nf(c.minutes)}</td><td class="num">${nf(c.power)} W</td><td class="num">${nf(c.hr)}</td><td class="num">${nf(c.expected)}</td><td class="num ${LV[c.level] || ''}">${c.diff > 0 ? '+' : ''}${nf(c.diff)} ppm</td><td class="${LV[c.level] || ''}">${esc(c.text)}</td></tr>`).join('');
@@ -1199,6 +1215,17 @@ function renderCoverage(){
       + '<label><input type="checkbox" value="__vo2" checked> VO2máx de Garmin (descarga el archivo de cada actividad de carrera o bici; tarda más)</label>';
   }
 }
+// Objetivo de la semana: subir la forma física unos puntos (ver «Objetivo: subir la forma»)
+function renderGoal(g){
+  $('#planGoal').hidden = !g; if (!g) return;
+  const st = {detras: ['warn', 'vas por detrás'], en_camino: ['ok', 'vas en camino'], delante: ['ok', 'vas por delante'], cumplido: ['ok', 'carga de la semana cumplida']}[g.status];
+  $('#goalTitle').textContent = g.deload ? 'Objetivo de la semana · descarga' : `Objetivo de la semana · subir la forma ${nf(g.ramp)} puntos`;
+  $('#goalLine').innerHTML = `Forma física <b>${nf(g.ctl_start, 1)}</b> → <b>${nf(g.ctl_goal, 1)}</b> el domingo · carga <b>${nf(g.done)}</b> de ${nf(g.week_load)} · <span class="${st[0]}">${st[1]}</span>`;
+  $('#goalBar').style.width = Math.min(100, Math.round(g.done / Math.max(1, g.week_load) * 100)) + '%';
+  $('#goalNote').textContent = g.status === 'cumplido' ? 'Lo que hagas de más esta semana suma, pero no hace falta.'
+    : `Faltan ${nf(g.need)} de carga en ${nf(g.days_left)} ${g.days_left === 1 ? 'día' : 'días'} (unos ${nf(g.per_day)} al día; la media de la semana es ${nf(g.avg_day)}).`
+      + (g.deload ? ' Semana más ligera tras 3 semanas subiendo, para asimilar.' : '');
+}
 // Qué hay descargado de esta noche: así se sabe si el entreno usa los datos de hoy
 function renderNight(nt){
   const el = $('#planNight');
@@ -1268,13 +1295,13 @@ $('#btnDeleteKey').onclick = async () => {
 };
 $('#btnSettings').onclick = () => {
   const s = S.status.settings || {};
-  $('#setMax').value = s.fc_max ?? ''; $('#setRest').value = s.fc_reposo ?? ''; $('#setFtp').value = s.ftp ?? ''; $('#setSex').value = s.sexo || 'h';
+  $('#setMax').value = s.fc_max ?? ''; $('#setRest').value = s.fc_reposo ?? ''; $('#setFtp').value = s.ftp ?? ''; $('#setGoal').value = s.subida_forma ?? ''; $('#setSex').value = s.sexo || 'h';
   $('#setErr').hidden = true; $('#settings').showModal();
 };
 $('#btnSaveSettings').onclick = async () => {
   $('#setErr').hidden = true;
   try {
-    await api('/api/settings', {method:'POST', body:{fc_max: $('#setMax').value.trim().replace(',', '.'), fc_reposo: $('#setRest').value.trim().replace(',', '.'), ftp: $('#setFtp').value.trim().replace(',', '.'), sexo: $('#setSex').value}});
+    await api('/api/settings', {method:'POST', body:{fc_max: $('#setMax').value.trim().replace(',', '.'), fc_reposo: $('#setRest').value.trim().replace(',', '.'), ftp: $('#setFtp').value.trim().replace(',', '.'), subida_forma: $('#setGoal').value.trim().replace(',', '.'), sexo: $('#setSex').value}});
     await loadStatus(); $('#settings').close(); toast('Ajustes guardados. Recalculado.'); loadData();
   } catch(e){ $('#setErr').textContent = e.message; $('#setErr').hidden = false; }
 };

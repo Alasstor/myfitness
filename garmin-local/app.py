@@ -899,7 +899,8 @@ def get_status():
 def get_settings():
     cfg = load_config()
     return {"fc_max": cfg.get("fc_max"), "fc_reposo": cfg.get("fc_reposo"), "sexo": cfg.get("sexo", "h"),
-            "ftp": cfg.get("ftp"), "zones": cfg.get("zones"), "peso": cfg.get("peso")}
+            "ftp": cfg.get("ftp"), "zones": cfg.get("zones"), "peso": cfg.get("peso"),
+            "subida_forma": cfg.get("subida_forma", 3)}
 
 
 def fetch_zones():
@@ -941,6 +942,7 @@ def save_settings(body):
     num("fc_reposo", 30, 100, "FC en reposo")
     num("ftp", 80, 600, "FTP")
     num("peso", 35, 200, "Peso")
+    num("subida_forma", 0, 6, "Subida de forma por semana")
     if body.get("sexo") in ("h", "m"):
         cfg["sexo"] = body["sexo"]
     save_config(cfg)
@@ -1103,7 +1105,7 @@ def fitness_data():
         runs_hr = [a["averageHR"] for a in acts
                    if (a.get("activityType") or {}).get("typeKey") in ("running", "treadmill_running", "trail_running")
                    and a.get("averageHR") and (a.get("duration") or 0) >= 1200 and (a.get("startTimeLocal") or "") >= year_ago]
-        prof = {"night_pending": night_pending}
+        prof = {"night_pending": night_pending, "goal_ramp": st.get("subida_forma", 3)}
         if len(swim) >= 5:
             q = statistics.quantiles(swim, n=20)
             prof.update(swim_fast=q[3], swim_mid=statistics.median(swim), swim_easy=q[15])
