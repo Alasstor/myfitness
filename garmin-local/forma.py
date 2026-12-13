@@ -665,6 +665,10 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     # La frescura en % solo es fiable con algo de forma física acumulada
     form_ok = form is not None and (st.get("ctl") or 0) >= 30
     fatigued = (form_ok and form < -20) or hard3 >= 2 or hrv7_low or hrv_low
+    # Descanso, recuperación y rodaje suave solo si lo pide el cuerpo (VFC, FC en reposo, sueño).
+    # Las señales que salen solo de la carga quitan la intensidad, pero no el entreno: zona 2.
+    body_tired = hrv7_low or hrv_low or rhr_high
+    load_cap = []
 
     # ---- elección (de más a menos restrictivo)
     kind = None
@@ -673,8 +677,10 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         kind = "descanso"; add("bad", f"Tu VFC lleva {hrv_low_streak} noches por debajo de tu rango normal.")
     if hrv_low and rhr_high and hrv_low_streak >= 2:
         kind = "descanso"; add("bad", "VFC baja y FC en reposo alta varios días: puede ser cansancio acumulado o el inicio de una enfermedad.")
-    if streak >= 6 and fatigued:
-        kind = "descanso"; add("warn", f"Llevas {streak} días seguidos entrenando y se nota la fatiga: toca un día libre para asimilar.")
+    if streak >= 6 and body_tired:
+        kind = "descanso"; add("warn", f"Llevas {streak} días seguidos entrenando y tu VFC o tu FC en reposo ya lo acusan: toca un día libre para asimilar.")
+    elif streak >= 6 and fatigued:
+        load_cap.append(f"Llevas {streak} días seguidos y la carga acumulada es alta.")
     if form_ok and form < -30 and hrv7_low:
         kind = "descanso"; add("bad", "Mucha fatiga acumulada y la VFC ya lo acusa.")
     if sleep is not None and sleep < 5.5 and (hrv_low or rhr_high):
@@ -688,34 +694,40 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         if hrv_low and rhr_high and hrv_low_streak < 2:
             triggers.append("VFC baja y FC en reposo alta a la vez.")
         if form_ok and form < -40:
-            triggers.append(f"La fatiga supera mucho a tu forma física (frescura {_es(form, 0)} %).")
+            if body_tired:
+                triggers.append(f"La fatiga supera mucho a tu forma física (frescura {_es(form, 0)} %) y tu cuerpo lo acusa.")
+            else:
+                load_cap.append(f"La fatiga supera mucho a tu forma física (frescura {_es(form, 0)} %).")
         if triggers:
             kind = "recuperacion"
             for x in triggers:
                 add("warn", x)
 
-    soft = []
+    soft = []   # señales del cuerpo: rodaje suave
     if hrv_low and hrv_low_streak < 2 and not rhr_high:
         soft.append("Tu VFC de anoche está por debajo de tu rango normal.")
     if rhr_high and not hrv_low:
         soft.append("Tu FC en reposo está más alta de lo normal.")
+    # señales solo de carga: sin intensidad, pero entreno normal
     if form_ok and -40 <= form < -30:
-        soft.append(f"La fatiga supera a tu forma física (frescura {_es(form, 0)} %).")
+        load_cap.append(f"La fatiga supera a tu forma física (frescura {_es(form, 0)} %).")
     if acwr is not None and acwr > 1.5:
-        soft.append(f"Has subido la carga muy deprisa (ratio agudo:crónico {_es(acwr, 2)}): sin intensidad.")
-    if streak >= 6 and not fatigued:
-        soft.append(f"Llevas {streak} días seguidos entrenando.")
+        load_cap.append(f"Has subido la carga muy deprisa (ratio agudo:crónico {_es(acwr, 2)}).")
+    if streak >= 6 and not fatigued and not body_tired:
+        load_cap.append(f"Llevas {streak} días seguidos entrenando.")
     if hard3 >= 2:
-        soft.append(f"Llevas {hard3} sesiones duras en los últimos 3 días.")
+        load_cap.append(f"Llevas {hard3} sesiones duras en los últimos 3 días.")
     elif hard_yday:
-        soft.append("Ayer hiciste una sesión dura.")
+        load_cap.append("Ayer hiciste una sesión dura.")
     if mono is not None and mono > 2 and streak >= 4:
-        soft.append(f"Semana muy monótona (monotonía {_es(mono, 2)}) y {streak} días seguidos.")
+        load_cap.append(f"Semana muy monótona (monotonía {_es(mono, 2)}) y {streak} días seguidos.")
     elif 5 <= streak < 6:
-        soft.append(f"Llevas {streak} días seguidos entrenando.")
+        load_cap.append(f"Llevas {streak} días seguidos entrenando.")
     if soft and kind is None:
         kind = "suave"
     for x in soft:
+        add("warn", x)
+    for x in load_cap:
         add("warn", x)
 
     ready = ((hrv is not None or rhr is not None) and not hrv_low and not hrv7_low and not rhr_high
@@ -723,13 +735,15 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     if kind is None and target.weekday() >= 5 and days_since_long >= 6:
         kind = "larga"
         add("ok", f"Tu última salida de 2 horas o más fue hace {days_since_long if days_since_long < 99 else 'mucho'} días. Las salidas largas son lo que más te ha hecho mejorar en bici.")
-    if kind is None and ready and hard7 < 2 and days_since_hard >= 2:
+    if kind is None and ready and not load_cap and hard7 < 2 and days_since_hard >= 2:
         kind = "vo2" if (hrv7_high and days_since_hard >= 4) else "umbral"
         add("ok", "Estás recuperado: VFC y FC en reposo en tu rango normal.")
         add("ok", f"Llevas {hard7} sesiones duras esta semana; en tus mejores bloques hacías unas 2.")
     if kind is None:
         kind = "aerobico"
-        if hard7 >= 2:
+        if load_cap:
+            add("ok", "Tu cuerpo no pide parar: entreno normal en zona 2, sin intensidad por la carga acumulada.")
+        elif hard7 >= 2:
             add("ok", f"Ya llevas {hard7} sesiones duras esta semana: el resto, en zona 2.")
         elif not ready:
             add("ok", "Recuperación correcta, aunque no del todo para meter intensidad.")
