@@ -228,6 +228,21 @@ def decoupling(s, out_key):
     return round((ef1 - ef2) / ef1 * 100, 1) if ef1 else None
 
 
+def hr_drift(s):
+    """Deriva de pulso, para lo que no mide potencia ni velocidad (elíptica, cinta, cardio): cuánto
+    sube el pulso medio de la segunda mitad de la parte central frente a la primera, en %.
+    Solo tiene sentido si mantuviste el mismo esfuerzo; sesiones de 40 min o más."""
+    hr = s.get("hr") if s else None
+    if not hr or s.get("seconds", 0) < 40 * 60:
+        return None
+    idx = [i for i in _middle(len(hr), s["seconds"]) if hr[i]]
+    if len(idx) < 120:
+        return None
+    half = len(idx) // 2
+    h1, h2 = _mean([hr[i] for i in idx[:half]]), _mean([hr[i] for i in idx[half:]])
+    return round((h2 - h1) / h1 * 100, 1) if h1 else None
+
+
 def in_range(s, key, lo, hi):
     """% del tiempo de la parte central dentro, por debajo y por encima del rango [lo, hi]."""
     vals = s.get(key) if s else None
@@ -321,6 +336,10 @@ def analyze_day(day, acts, streams, plan, ctx):
                 dc = decoupling(s, key)
                 if dc is not None:
                     x["decoupling"] = dc
+            elif t in ("elliptical", "indoor_cardio", "treadmill_running"):
+                dr = hr_drift(s)
+                if dr is not None:
+                    x["drift"] = dr
             x["series"] = {k: s.get(k) for k in ("hr", "power", "speed")}
             x["series"]["bin"] = s.get("bin", BIN)
         # Bici: pulso frente al esperado y eficiencia (vatios por latido) frente a tus 90 días
@@ -400,12 +419,25 @@ def analyze_day(day, acts, streams, plan, ctx):
                 x["items"].append(("warn", f"Desacople aeróbico del {_es(dc, 1)} %: el pulso se fue subiendo en la segunda mitad."))
             else:
                 x["items"].append(("bad", f"Desacople aeróbico del {_es(dc, 1)} %: el pulso se disparó en la segunda mitad (cansancio, calor o poca hidratación)."))
+        if "drift" in x:
+            dr = x["drift"]
+            if dr < 5:
+                x["items"].append(("ok", f"Deriva de pulso del {_es(dr, 1)} %: con el mismo esfuerzo, el pulso aguantó estable."))
+            elif dr < 8:
+                x["items"].append(("warn", f"Deriva de pulso del {_es(dr, 1)} %: el pulso se fue subiendo en la segunda mitad (si mantuviste el mismo esfuerzo)."))
+            else:
+                x["items"].append(("bad", f"Deriva de pulso del {_es(dr, 1)} %: el pulso se disparó en la segunda mitad (si mantuviste el mismo esfuerzo: cansancio, calor o poca hidratación)."))
+        if forma.sport_group(x["type"]) != "Ciclismo" and sum(x["zones"]) >= 10:
+            tot = sum(x["zones"])
+            parts = [f"Z{i + 1} {round(100 * m / tot)} %" for i, m in enumerate(x["zones"]) if m and round(100 * m / tot) >= 3]
+            x["items"].append(("ok", "Tiempo por zonas de pulso: " + " · ".join(parts) + "."))
         if "hr_diff" in x:
             d = x["hr_diff"]
             if d >= 10:
                 x["items"].append(("bad", f"Pulso medio {x['hr']} ppm, {d} más de lo normal para ti a esa potencia ({x['hr_expected']})."))
             elif d <= -10:
-                x["items"].append(("warn", f"Pulso medio {x['hr']} ppm, {-d} menos de lo normal para ti a esa potencia ({x['hr_expected']})."))
+                x["items"].append(("ok", f"Pulso medio {x['hr']} ppm, {-d} menos de lo normal para ti a esa potencia ({x['hr_expected']}): "
+                                         "buena señal si te sentías bien; si te costaba subir el pulso, puede ser fatiga acumulada."))
             else:
                 x["items"].append(("ok", f"Pulso medio {x['hr']} ppm, el normal para ti a esa potencia ({x['hr_expected']})."))
         if "ef_diff" in x:
