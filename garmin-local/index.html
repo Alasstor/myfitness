@@ -79,8 +79,9 @@ main{max-width:1240px;margin:0 auto;padding:24px 24px 72px;display:flex;flex-dir
 body:not([data-view=hoy]) [data-pane=hoy],
 body:not([data-view=tendencias]) [data-pane=tendencias],
 body:not([data-view=datos]) [data-pane=datos],
-body:not([data-view=actividades]) [data-pane=actividades]{display:none!important}
-body[data-view=hoy] .rangebar{display:none}
+body:not([data-view=actividades]) [data-pane=actividades],
+body:not([data-view=sesiones]) [data-pane=sesiones]{display:none!important}
+body[data-view=hoy] .rangebar,body[data-view=sesiones] .rangebar{display:none}
 
 /* ---------- piezas comunes */
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px}
@@ -234,6 +235,28 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 td .t{font-size:13px;color:var(--muted)}
 .bike-check{margin-top:18px}
 .goal{margin-top:18px}
+.sessions{display:flex;flex-direction:column;gap:20px}
+.session .ses-when{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700}
+.session .ses-verdict{font-size:26px;line-height:1.15;font-weight:700;font-stretch:80%;margin:6px 0 4px;display:flex;gap:10px;align-items:baseline}
+.session .ses-verdict::before{content:"";flex:none;width:12px;height:12px;border-radius:3px;background:var(--ok);transform:translateY(-2px)}
+.session .ses-verdict.warn::before{background:var(--warn)}.session .ses-verdict.bad::before{background:var(--bad)}
+.session .ses-body{margin:0 0 6px;font-size:15px}
+.ses-act{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.ses-act-head{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font-size:15px}
+.ses-act-head b{font-size:17px}
+.ses-act-head span{color:var(--muted)}
+.ses-chart{width:100%;height:150px;display:block;margin-top:10px}
+.ses-legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted);margin-top:4px}
+.ses-legend i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.ses-list{display:flex;flex-direction:column;margin-top:10px}
+.ses-row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 14px;align-items:baseline;text-align:left;width:100%;padding:10px 4px;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;cursor:pointer}
+.ses-row:hover{background:var(--surface-2)}
+.ses-row .d{color:var(--muted);font-size:14px}
+.ses-row .v{font-weight:600;display:flex;gap:8px;align-items:baseline}
+.ses-row .v::before{content:"";flex:none;width:8px;height:8px;border-radius:2px;background:var(--ok);transform:translateY(-1px)}
+.ses-row .v.warn::before{background:var(--warn)}.ses-row .v.bad::before{background:var(--bad)}
+.ses-row .a{grid-column:2;font-size:13px;color:var(--muted)}
+.ses-month{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:16px 0 4px}
 .goal-line{margin:4px 0 8px;font-size:15px}
 .goal .progress{margin:0 0 6px}
 .goal .ok{color:var(--ok)}.goal .warn{color:var(--warn)}
@@ -257,7 +280,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   .top-inner{padding:8px 16px;gap:10px}
   .brand h1{font-size:20px}
   .pill{font-size:0;gap:0}
-  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(4,1fr);gap:0;background:var(--surface);border-top:1px solid var(--line);padding:0 0 env(safe-area-inset-bottom)}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(5,1fr);gap:0;background:var(--surface);border-top:1px solid var(--line);padding:0 0 env(safe-area-inset-bottom)}
   .tabs button{flex-direction:column;gap:3px;padding:9px 0 8px;border-radius:0;font-size:12px;font-weight:600;font-stretch:88%;position:relative}
   .tabs button svg{width:23px;height:23px}
   .tabs button[aria-current=page]{background:none;box-shadow:none;color:var(--accent)}
@@ -313,6 +336,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       <button type="button" data-view="hoy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg>Hoy</button>
       <button type="button" data-view="tendencias"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8 3 3"/><path d="M3 21h18"/></svg>Tendencias</button>
       <button type="button" data-view="datos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>Datos</button>
+      <button type="button" data-view="sesiones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l2 2 4-4"/><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4"/></svg>Sesiones</button>
       <button type="button" data-view="actividades"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>Actividades</button>
     </nav>
     <div class="actions" id="topActions" hidden>
@@ -444,6 +468,20 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
           </section>
         </div>
 
+        <!-- ASÍ FUE (en Hoy) -->
+        <section class="card session" data-pane="hoy" id="sesToday" hidden></section>
+
+        <!-- SESIONES -->
+        <div class="sessions" data-pane="sesiones">
+          <section class="card session" id="sesDetail" hidden></section>
+          <section class="card">
+            <h2>Sesiones</h2>
+            <p class="sub">Cada día con actividades del último año: si cumpliste lo que tocaba y cómo respondió tu cuerpo. Toca un día para ver el detalle.</p>
+            <p class="note" id="sesPending" hidden></p>
+            <div id="sesList" class="ses-list"><p class="note">Cargando…</p></div>
+          </section>
+        </div>
+
         <!-- TENDENCIAS -->
         <div class="trends" data-pane="tendencias">
           <section class="card wide">
@@ -516,6 +554,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
               <dd>Reglas, de más a menos restrictivas. Descanso, recuperación y rodaje suave solo si lo pide el cuerpo (VFC, FC en reposo o sueño); lo que sale solo de la carga quita la intensidad, pero no el entreno. <b>Descanso</b>: VFC 4 o más noches por debajo de tu rango; VFC baja y FC en reposo alta varios días; 6 o más días seguidos con la VFC o la FC en reposo ya alteradas; frescura por debajo de −30 % con la VFC media baja; o menos de 5,5 h de sueño con recuperación baja. <b>Recuperación</b>: VFC 2–3 noches baja; VFC baja y FC en reposo alta a la vez; o frescura por debajo de −40 % con la VFC o la FC en reposo alteradas. <b>Suave</b>: una noche de VFC baja, o FC en reposo alta. <b>Sin intensidad (zona 2 normal)</b>: frescura por debajo de −30 %, ratio agudo:crónico por encima de 1,5, 6 o más días seguidos con carga alta, 2 o más sesiones duras en 3 días, una dura ayer, 5 o más días seguidos o semana muy monótona. <b>Salida larga</b>: sábado o domingo sin una salida de 2 h o más en la última semana. <b>Calidad</b> (umbral o VO2máx): recuperado, menos de 2 sesiones duras en 7 días y ninguna en los 2 últimos. Si no, <b>zona 2</b>. Sesión dura = efecto aeróbico de Garmin de 4 o más, o anaeróbico de 2,5 o más. La frescura en % solo cuenta con forma física de 30 o más. Cada sesión se da en cinco versiones: rodillo y bici por potencia (% de tu FTP) y pulso (ver «Pulso en bici»); elíptica, carrera y cinta por pulso; natación por tus ritmos por 100 m del último año (rápido = percentil 20, medio = mediana, fácil = percentil 80), siempre seguida de elíptica o cinta (o las dos) por pulso, como sesión completa: en los días de series, la parte dura va en el agua y la de seco es zona 2. La salida larga tiene además versión de rodillo, más corta (90–120 min) y algo más intensa (65–75 % del FTP) que en exterior, porque en rodillo no hay bajadas. No propone correr si hiciste una carrera dura en las últimas 48 h, ni series de carrera si corriste en los dos últimos días; ni carrera en días de recuperación.</dd>
               <dt>Pulso en bici</dt>
               <dd>Tus zonas de pulso de Garmin son generales y salen sobre todo de correr; en bici el pulso va más bajo al mismo esfuerzo. Por eso, en rodillo y bici el pulso objetivo sale de tus sesiones de bici de las últimas 6 semanas (hasta 90 días si hay pocas): regresión lineal ponderada <code>pulso = a + b × vatios</code> con la FC media y la potencia media de cada sesión de 20 min o más (las dos cuentan igual los ratos sin pedalear). Cada sesión pesa sus minutos × <code>0,5^(días / 21)</code>, así que las recientes cuentan más. Se descartan las que quedan a más de 15 ppm de la recta (sensor que falla) y se limita la pendiente a 0,15–0,8 ppm/W. Hacen falta 3 sesiones; si todas van a potencias parecidas (menos de 20 W de diferencia), se usa una pendiente típica de 0,4 ppm/W que pasa por tu media. Después, a los vatios del entreno se les aplica la recta. Si no hay datos, se usan tus zonas de Garmin, pero solo como máximo. En las series cortas el pulso tarda en subir: manda la potencia.</dd>
+              <dt>Análisis de cada sesión</dt>
+              <dd>Del archivo .FIT de cada actividad del último año se guarda el pulso, la potencia y la velocidad en medias de 10 s de tiempo en movimiento (las pausas de más de 15 s no cuentan); se leen solos al descargar, hasta 150 por vez. Cada día se compara con el entreno que la app te proponía (el último que se calculó antes de entrenar; se guarda desde diciembre de 2026). <b>Rango del entreno</b>: % del tiempo de la parte central (sin los 10 primeros minutos ni los 5 últimos) con la potencia (bici) o el pulso (resto) dentro del rango; los ratos a 0 W no cuentan. <b>Desacople aeróbico</b> (Friel): en sesiones constantes de 40 min o más (variación por minutos por debajo del 15 %), <code>EF = vatios (o km/h) / pulso</code> en cada mitad de la parte central y <code>desacople = (EF1 − EF2) / EF1</code>; menos del 5 % = buena base aeróbica, 5–8 % = el pulso se fue subiendo, más del 8 % = se disparó. <b>Eficiencia</b>: potencia normalizada / FC media en bici, comparada con tus sesiones de zona 2 (IF 0,55–0,80, 30 min o más) de los 90 días anteriores. <b>Tipo de sesión hecha</b>: con potencia, por el IF (0,88 o más = calidad, 0,80–0,88 = tempo, menos de 0,60 = suave, el resto zona 2); sin potencia, por el efecto anaeróbico (2 o más) y el tiempo en zonas 4–5 (15 % o más = calidad), zona 3 (40 % o más = tempo) o zona 1 (70 % o más = suave). <b>Más intensa de lo previsto</b> si tocaba zona 2 o suave y fue de tempo. <b>Veredicto</b>: más dura de lo previsto si tocaba zona 2 o suave y fue de calidad; más corta si duró menos del 80 % del mínimo; por encima del rango si pasó el 30 % del tiempo por encima. En natación: ritmo por 100 m, SWOLF y brazadas por largo frente a tu mediana de 90 días.</dd>
               <dt>Objetivo: subir la forma</dt>
               <dd>La app busca que tu forma física suba unos puntos cada semana (3 por defecto; se cambia en Ajustes, y con 0 no hay objetivo). Como la forma física es la media de 42 días de tu carga diaria, para pasar de <code>F0</code> (domingo anterior) a <code>F1 = F0 + puntos</code> el domingo hace falta una carga media diaria <code>L = (F1 − F0 × k) / (1 − k)</code>, con <code>k = (41/42)^7 ≈ 0,845</code>; la carga de la semana es <code>7 × L</code>. Lo que falta se reparte entre los días que quedan: si sale un 15 % o más por encima de la media, vas por detrás y las sesiones de zona 2 y la salida larga van a la parte alta de su rango (35 % o más: además 15 min más en zona 2, salvo corriendo, por el impacto); en camino, al medio; por delante, a la parte baja. Tras 3 semanas seguidas subiendo al menos 1,5 puntos, toca una semana de descarga (<code>F1 = F0 − 4</code>, duraciones cortas y una sola sesión dura). Las sesiones de calidad, suaves, de recuperación y el descanso no cambian: el cuerpo manda sobre el objetivo.</dd>
               <dt>Pulso en bici frente al esperado</dt>
@@ -701,6 +741,7 @@ async function loadData(){
     const [ov, acts, fit] = await Promise.all([api('/api/overview?' + q), api('/api/activities?' + q), api('/api/fitness?' + q)]);
     S.data = ov; S.acts = acts;
     renderFitness(fit);
+    loadSessionToday();
     loadPmc();
     loadVo2();
     renderTiles(); buildSelect(); renderActs(acts);
@@ -1215,6 +1256,106 @@ function renderCoverage(){
       + '<label><input type="checkbox" value="__vo2" checked> VO2máx de Garmin (descarga el archivo de cada actividad de carrera o bici; tarda más)</label>';
   }
 }
+// ---------- análisis de sesiones (Hoy y pestaña Sesiones)
+const DOWS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const dayLong = s => { const d = new Date(s + 'T12:00:00'); return `${DOWS[d.getDay()]} ${d.getDate()} de ${MONTHS_LONG[d.getMonth()]}`; };
+const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function sesChart(a){
+  const s = a.series; if (!s) return '';
+  const hr = s.hr || [], out = s.power || s.speed || [], outKey = s.power ? 'power' : s.speed ? 'speed' : null;
+  const n = Math.max(hr.length, out.length); if (n < 6) return '';
+  const W = 600, H = 150, P = 4;
+  const ext = arr => { const v = arr.filter(x => x != null); return v.length ? [Math.min(...v), Math.max(...v)] : null; };
+  const r = a.range;
+  const line = (arr, lo, hi, color) => {
+    if (!arr.length) return '';
+    const span = (hi - lo) || 1; let d = '', pen = false;
+    arr.forEach((v, i) => {
+      if (v == null){ pen = false; return; }
+      const x = (i / (n - 1) * W).toFixed(1), y = (H - P - (v - lo) / span * (H - 2 * P)).toFixed(1);
+      d += (pen ? 'L' : 'M') + x + ',' + y; pen = true;
+    });
+    return `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+  };
+  let svg = '', legend = [];
+  const eo = outKey ? ext(out.filter(v => v > 0)) : null, eh = ext(hr);
+  // franja del entreno: sobre la escala de la serie a la que se refiere
+  const band = (lo, hi, e) => {
+    if (!e) return '';
+    const span = (e[1] - e[0]) || 1, y = v => H - P - (v - e[0]) / span * (H - 2 * P);
+    const top = r.hi != null ? Math.max(P, y(Math.min(r.hi, e[1]))) : P, bot = r.lo != null ? Math.min(H - P, y(Math.max(r.lo, e[0]))) : H - P;
+    return bot > top ? `<rect x="0" y="${top.toFixed(1)}" width="${W}" height="${(bot - top).toFixed(1)}" fill="var(--accent-soft)"/>` : '';
+  };
+  const pad = e => e ? [e[0] - (e[1] - e[0]) * 0.1 - 1, e[1] + (e[1] - e[0]) * 0.1 + 1] : null;
+  const po = pad(eo && r && r.key === 'power' ? [Math.min(eo[0], r.lo ?? eo[0]), Math.max(eo[1], r.hi ?? eo[1])] : eo);
+  const ph = pad(eh && r && r.key === 'hr' ? [Math.min(eh[0], r.lo ?? eh[0]), Math.max(eh[1], r.hi ?? eh[1])] : eh);
+  if (r && r.key === 'power' && po) svg += band(r.lo, r.hi, po);
+  if (r && r.key === 'hr' && ph) svg += band(r.lo, r.hi, ph);
+  if (po){ svg += line(out, po[0], po[1], 'var(--accent)'); legend.push(`<span><i style="background:var(--accent)"></i>${outKey === 'power' ? 'Potencia' : 'Velocidad'} (${nf(eo[0])}–${nf(eo[1])} ${outKey === 'power' ? 'W' : 'km/h'})</span>`); }
+  if (ph){ svg += line(hr, ph[0], ph[1], 'var(--bad)'); legend.push(`<span><i style="background:var(--bad)"></i>Pulso (${nf(eh[0])}–${nf(eh[1])} ppm)</span>`); }
+  if (r) legend.push(`<span><i style="background:var(--accent-soft);height:10px"></i>Rango del entreno</span>`);
+  const mins = Math.round(n * (s.bin || 10) / 60);
+  legend.push(`<span>${nf(mins)} min en movimiento</span>`);
+  return `<svg class="ses-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Pulso y ${outKey === 'power' ? 'potencia' : 'velocidad'} durante la sesión">${svg}</svg><div class="ses-legend">${legend.join('')}</div>`;
+}
+function renderSession(x, el, when){
+  if (!x){ el.hidden = true; return; }
+  el.hidden = false;
+  const acts = (x.acts || []).map(a => {
+    const head = [`<b>${esc(a.name)}</b>`, a.start ? `<span>${esc(a.start)}</span>` : '', `<span>${nf(a.minutes)} min</span>`,
+      a.power ? `<span>${nf(a.power)} W${a.np && a.np !== a.power ? ` (NP ${nf(a.np)})` : ''}</span>` : '',
+      a.hr ? `<span>${nf(a.hr)} ppm de media${a.hr_max ? `, ${nf(a.hr_max)} máx.` : ''}</span>` : '',
+      a.load ? `<span>carga ${nf(a.load)}</span>` : ''].filter(Boolean).join('');
+    const items = (a.items || []).map(i => `<li class="${LV[i.level] || ''}">${esc(i.text)}</li>`).join('');
+    const nochart = !a.has_series && ['indoor_cycling', 'cycling', 'road_biking', 'running', 'elliptical', 'treadmill_running', 'indoor_cardio'].includes(a.type)
+      ? `<p class="note">El detalle segundo a segundo (rango del entreno, desacople y gráfica) aparecerá cuando se descargue el archivo de esta actividad.</p>` : '';
+    return `<div class="ses-act"><div class="ses-act-head">${head}</div>${sesChart(a)}${nochart}${items ? `<ul class="reasons">${items}</ul>` : ''}</div>`;
+  }).join('');
+  const meta = [x.planned_title ? `Tocaba: ${esc(x.planned_title)}` : 'Ese día no quedó guardado qué entreno tocaba',
+                x.load ? `carga del día ${nf(x.load)}${x.goal_pct ? ` (${nf(x.goal_pct)} % de la semana)` : ''}` : ''].filter(Boolean).join(' · ');
+  el.innerHTML = `<span class="ses-when">${esc(when)}</span>
+    <h2 class="ses-verdict ${LV[x.level] || ''}">${esc(x.verdict)}</h2>
+    ${x.body ? `<p class="ses-body">${esc(x.body)}</p>` : ''}
+    <p class="note">${meta}</p>${acts}`;
+}
+async function loadSessions(){
+  try {
+    const d = await api('/api/sessions');
+    S.sessions = d;
+    $('#sesPending').hidden = !d.pending;
+    $('#sesPending').textContent = d.pending ? `Faltan ${nf(d.pending)} actividades del último año por leer en detalle: se leen solas en las próximas descargas (hasta 150 cada vez, las más recientes primero).` : '';
+    let month = '', html = '';
+    for (const x of d.days){
+      const m = x.day.slice(0, 7);
+      if (m !== month){ month = m; html += `<div class="ses-month">${MONTHS_LONG[+m.slice(5) - 1]} ${m.slice(0, 4)}</div>`; }
+      const acts = (x.acts || []).map(a => `${esc(SES_TYPE[a.type] || a.type)} ${nf(a.minutes)} min`).join(' + ');
+      html += `<button class="ses-row" data-day="${x.day}"><span class="d">${esc(dayLong(x.day))}</span><span class="v ${LV[x.level] || ''}">${esc(x.verdict)}</span><span class="a">${acts}${x.body ? ' · ' + esc(x.body) : ''}</span></button>`;
+    }
+    $('#sesList').innerHTML = html || '<p class="note">Aún no hay sesiones en el último año.</p>';
+    return d;
+  } catch(e){ $('#sesList').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+const SES_TYPE = {indoor_cycling: 'Rodillo', virtual_ride: 'Rodillo', cycling: 'Bici', road_biking: 'Bici', gravel_cycling: 'Bici', mountain_biking: 'Bici',
+  elliptical: 'Elíptica', indoor_cardio: 'Cardio', running: 'Carrera', street_running: 'Carrera', trail_running: 'Carrera', track_running: 'Carrera',
+  treadmill_running: 'Cinta', lap_swimming: 'Natación', open_water_swimming: 'Aguas abiertas', walking: 'Caminata', strength_training: 'Fuerza', hiit: 'HIIT', indoor_rowing: 'Remo'};
+$('#sesList').onclick = async e => {
+  const b = e.target.closest('[data-day]'); if (!b) return;
+  try {
+    const x = await api('/api/session?day=' + b.dataset.day);
+    renderSession(x, $('#sesDetail'), dayLong(x.day));
+    $('#sesDetail').scrollIntoView({behavior: 'smooth', block: 'start'});
+  } catch(err){ toast(err.message, true); }
+};
+async function loadSessionToday(){
+  try {
+    const d = await loadSessions();
+    const last = d && d.days[0];
+    if (!last){ $('#sesToday').hidden = true; return; }
+    const x = await api('/api/session?day=' + last.day);
+    renderSession(x, $('#sesToday'), last.day === S.status.today ? 'Así fue hoy' : `Tu última sesión · ${dayLong(last.day)}`);
+  } catch(e){ $('#sesToday').hidden = true; }
+}
+
 // Objetivo de la semana: subir la forma física unos puntos (ver «Objetivo: subir la forma»)
 function renderGoal(g){
   $('#planGoal').hidden = !g; if (!g) return;
@@ -1388,7 +1529,7 @@ $('#btnRaw').onclick = async () => {
 new ResizeObserver(() => { drawChart(); drawFitnessCharts(); }).observe($('#chartWrap'));
 
 // ---------- secciones (Hoy, Tendencias, Datos, Actividades)
-const VIEWS = ['hoy', 'tendencias', 'datos', 'actividades'];
+const VIEWS = ['hoy', 'tendencias', 'datos', 'actividades', 'sesiones'];
 function setView(v, scroll){
   if (!VIEWS.includes(v)) v = 'hoy';
   document.body.dataset.view = v;
@@ -1396,6 +1537,7 @@ function setView(v, scroll){
   try { localStorage.setItem('view', v); } catch(e){}
   requestAnimationFrame(() => { drawChart(); drawFitnessCharts(); });
   if (scroll) window.scrollTo(0, 0);
+  if (v === 'sesiones') loadSessions();
 }
 document.querySelectorAll('#tabs [data-view]').forEach(b => b.onclick = () => setView(b.dataset.view, true));
 { let v0 = 'hoy'; try { v0 = localStorage.getItem('view') || 'hoy'; } catch(e){} setView(v0); }

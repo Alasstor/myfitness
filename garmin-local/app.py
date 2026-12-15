@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlparse
 
 import fitvo2
 import forma
+import sesion
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -203,6 +204,11 @@ def db():
         id INTEGER PRIMARY KEY, day TEXT, json TEXT, updated REAL)""")
     con.execute("""CREATE TABLE IF NOT EXISTS fitdata(
         id INTEGER PRIMARY KEY, day TEXT, sport TEXT, vo2 REAL, status TEXT, updated REAL)""")
+    # Serie de 10 s (pulso, potencia, velocidad) sacada del .FIT de cada actividad, para el análisis
+    con.execute("""CREATE TABLE IF NOT EXISTS streams(
+        id INTEGER PRIMARY KEY, day TEXT, version INTEGER, status TEXT, json TEXT, updated REAL)""")
+    # Entreno que la app proponía cada día (el último antes de entrenar), para comparar lo que hiciste
+    con.execute("""CREATE TABLE IF NOT EXISTS plans(day TEXT PRIMARY KEY, json TEXT, updated REAL)""")
     return con
 
 
@@ -518,20 +524,70 @@ def vo2_pending(start, end):
     return out
 
 
-def fetch_vo2(aid, day, sport):
-    """Descarga el .FIT de una actividad y guarda el VO2máx que trae (o que no trae)."""
+STREAM_DAYS = 365        # se analizan las actividades del último año
+STREAM_MAX = 150         # como mucho, 150 archivos nuevos por descarga (lo demás, en las siguientes)
+STREAM_TYPES = set(sesion.SPORT_VERSION) - {"lap_swimming", "open_water_swimming"}
+
+
+def fit_pending(start, end):
+    """Archivos .FIT que hay que bajar: VO2máx (carrera y bici del periodo, como siempre) y la
+    serie de 10 s para el análisis de sesiones (actividades del último año, las más recientes antes).
+    Devuelve [(id, día, deporte para el VO2máx o None, ¿hace falta la serie?)]."""
+    todo = {aid: [day, sport, False] for aid, day, sport in vo2_pending(start, end)}
+    since = (date.today() - timedelta(days=STREAM_DAYS)).isoformat()
+    con = db()
+    rows = con.execute("""SELECT a.id, a.day, a.json FROM activities a LEFT JOIN streams s ON s.id = a.id
+                          WHERE a.day >= ? AND (s.id IS NULL OR s.version < ?) ORDER BY a.day DESC""",
+                       (since, sesion.VERSION)).fetchall()
+    con.close()
+    n = 0
+    for aid, day, js in rows:
+        if (json.loads(js).get("activityType") or {}).get("typeKey") not in STREAM_TYPES:
+            continue
+        if n >= STREAM_MAX:
+            break
+        todo.setdefault(aid, [day, None, False])[2] = True
+        n += 1
+    return sorted(((aid, d, sp, st) for aid, (d, sp, st) in todo.items()), key=lambda x: x[1], reverse=True)
+
+
+def fetch_fit(aid, day, sport, need_stream):
+    """Descarga el .FIT de una actividad una sola vez y guarda lo que haga falta: el VO2máx que trae
+    (carrera y bici) y la serie de 10 s para el análisis de la sesión."""
     data, _ = G.request(f"/download-service/files/activity/{aid}", binary=True)
     try:
-        vo2 = fitvo2.read_vo2(fitvo2.unzip_fit(data))
-        status = "ok" if vo2 is not None else "none"
+        fit = fitvo2.unzip_fit(data)
     except Exception:
-        vo2, status = None, "error"
+        fit = b""
+    saved = 0
     con = db()
     with con:
-        con.execute("INSERT OR REPLACE INTO fitdata(id, day, sport, vo2, status, updated) VALUES (?,?,?,?,?,?)",
-                    (aid, day, sport, vo2, status, time.time()))
+        if sport:
+            try:
+                vo2 = fitvo2.read_vo2(fit)
+                status = "ok" if vo2 is not None else "none"
+            except Exception:
+                vo2, status = None, "error"
+            con.execute("INSERT OR REPLACE INTO fitdata(id, day, sport, vo2, status, updated) VALUES (?,?,?,?,?,?)",
+                        (aid, day, sport, vo2, status, time.time()))
+            saved += 1 if vo2 is not None else 0
+        if need_stream:
+            try:
+                ser = sesion.series(sesion.read_records(fit))
+                status, js = ("ok", json.dumps(ser, separators=(",", ":"))) if ser else ("none", None)
+            except Exception as ex:
+                status, js = "error", None
+                log("AVISO", f"Análisis de sesiones: no se pudo leer el .FIT de la actividad {aid} ({day}): {ex!r}")
+            con.execute("INSERT OR REPLACE INTO streams(id, day, version, status, json, updated) VALUES (?,?,?,?,?,?)",
+                        (aid, day, sesion.VERSION, status, js, time.time()))
+            saved += 1 if js else 0
     con.close()
-    return 1 if vo2 is not None else 0
+    return saved
+
+
+def fetch_vo2(aid, day, sport):
+    """Descarga el .FIT de una actividad y guarda el VO2máx que trae (o que no trae)."""
+    return fetch_fit(aid, day, sport, False)
 
 
 def run_sync(start, end, datasets, with_activities, with_vo2=True):
@@ -564,22 +620,22 @@ def run_sync(start, end, datasets, with_activities, with_vo2=True):
                 SYNC["errors"].append(f"{label} ({s.isoformat()}): error inesperado: {ex!r}")
             SYNC["done"] += 1
             time.sleep(PAUSE)
-        # VO2máx de Garmin: el .FIT de cada actividad de carrera o bici aún no leída
+        # Archivos .FIT: VO2máx de Garmin (carrera y bici) y serie de 10 s para analizar las sesiones
         if with_vo2 and not any("clave" in e for e in SYNC["errors"]):
-            pending = vo2_pending(start, end)
+            pending = fit_pending(start, end)
             SYNC.update(step=[steps, steps], done=0, total=len(pending))
             fails = 0
-            for i, (aid, day, sport) in enumerate(pending):
-                SYNC["current"] = f"VO2máx de Garmin: actividad {i + 1} de {len(pending)} ({day})"
+            for i, (aid, day, sport, need_stream) in enumerate(pending):
+                SYNC["current"] = f"Archivos de actividad: {i + 1} de {len(pending)} ({day})"
                 try:
-                    SYNC["saved"] += fetch_vo2(aid, day, sport)
+                    SYNC["saved"] += fetch_fit(aid, day, sport, need_stream)
                 except TokenError as ex:
                     SYNC["errors"].append(str(ex))
                     break
                 except Exception as ex:
                     fails += 1
                     if fails <= 3:
-                        SYNC["errors"].append(f"VO2máx ({day}): {ex}")
+                        SYNC["errors"].append(f"Archivo de actividad ({day}): {ex}")
                     if fails >= 10:
                         SYNC["errors"].append("Demasiados fallos leyendo archivos de actividad: lo dejo para la próxima vez.")
                         break
@@ -1127,6 +1183,10 @@ def fitness_data():
                 plan["night"] = night_status(rows, night_pending)
             except Exception:
                 log("ERROR", "Estado de los datos de esta noche: error al calcularlo", exc=True)
+            try:
+                save_plan(plan)
+            except Exception:
+                log("ERROR", "No se pudo guardar el entreno propuesto del día", exc=True)
         val = {
             "rows": rows, "readiness": forma.readiness(rows), "acts": info, "trimps": trimps, "plan": plan,
             "reliable_from": (date.fromisoformat(min(loads)) + timedelta(days=42)).isoformat() if loads else None,
@@ -1195,6 +1255,86 @@ def night_pending_info(day):
     if ms is None or ms >= 4 * 3600 * 1000:
         return None
     return {"minutes": round(ms / 60000)}
+
+
+def save_plan(plan):
+    """Guarda el entreno que se propone para su día (se sobrescribe hasta que entrenas: queda el
+    último que viste antes de entrenar). Así luego se compara lo que hiciste con lo que tocaba."""
+    keep = {k: plan.get(k) for k in ("day", "label", "kind", "title", "summary", "minutes", "power", "hr")}
+    keep["sports"] = [{k: v.get(k) for k in ("sport", "minutes", "minutes_range", "power", "hr", "pace", "ok")}
+                      for v in plan.get("sports") or []]
+    g = plan.get("goal")
+    keep["goal"] = {k: g.get(k) for k in ("week_load", "status", "deload")} if g else None
+    con = db()
+    with con:
+        con.execute("INSERT OR REPLACE INTO plans(day, json, updated) VALUES (?,?,?)",
+                    (plan["day"], json.dumps(keep, ensure_ascii=False), time.time()))
+    con.close()
+
+
+_SES_CACHE = {"key": None, "val": None}
+
+
+def sessions_data():
+    """Análisis de cada día con actividades del último año (con caché). Ver sesion.analyze_day."""
+    f = fitness_data()
+    con = db()
+    key = (id(f), con.execute("SELECT count(*), max(updated) FROM streams").fetchone(),
+           con.execute("SELECT count(*), max(updated) FROM plans").fetchone())
+    if _SES_CACHE["key"] == key:
+        con.close()
+        return _SES_CACHE["val"]
+    since = date.today() - timedelta(days=STREAM_DAYS)
+    ctx_since = (since - timedelta(days=120)).isoformat()
+    acts = [json.loads(j) for (j,) in con.execute("SELECT json FROM activities WHERE day >= ? ORDER BY day", (ctx_since,))]
+    streams = {i: json.loads(j) for i, j in con.execute("SELECT id, json FROM streams WHERE status='ok' AND day >= ?",
+                                                        (since.isoformat(),))}
+    plans = {d: json.loads(j) for d, j in con.execute("SELECT day, json FROM plans")}
+    con.close()
+    by_day = {}
+    for a in acts:
+        d = (a.get("startTimeLocal") or "")[:10]
+        if d >= since.isoformat():
+            by_day.setdefault(d, []).append(a)
+    loads = {i: v["v"] for i, v in (f.get("trimps") or {}).items()}
+    rows = f.get("rows") or []
+    ramp = get_settings().get("subida_forma", 3)
+    out = {}
+    for d in sorted(by_day, reverse=True):
+        try:
+            goal = forma.weekly_goal(rows, date.fromisoformat(d), ramp) if ramp else None
+            ctx = {"all_acts": acts, "loads": loads, "goal": goal}
+            out[d] = sesion.analyze_day(d, by_day[d], streams, plans.get(d), ctx)
+        except Exception as ex:
+            log("ERROR", f"Análisis de sesiones: error al analizar el {d}", exc=True)
+            out[d] = {"day": d, "verdict": "No se pudo analizar este día", "level": "warn", "error": repr(ex), "acts": []}
+    con = db()
+    done_ids = {i for (i,) in con.execute("SELECT id FROM streams")}
+    con.close()
+    pending = sum(1 for a in acts if (a.get("startTimeLocal") or "")[:10] >= since.isoformat()
+                  and (a.get("activityType") or {}).get("typeKey") in STREAM_TYPES and a.get("activityId") not in done_ids)
+    val = {"days": out, "pending": pending}
+    _SES_CACHE.update(key=key, val=val)
+    return val
+
+
+def sessions_list():
+    """Lista de días con su veredicto (sin las series)."""
+    d = sessions_data()
+    days = []
+    for x in d["days"].values():
+        item = {k: x.get(k) for k in ("day", "verdict", "level", "body", "minutes", "load", "planned", "done")}
+        item["acts"] = [{"type": a["type"], "minutes": a["minutes"]} for a in x.get("acts", [])]
+        days.append(item)
+    return {"days": days, "pending": d["pending"]}
+
+
+def session_day(day):
+    """Análisis completo de un día (con las series para la gráfica)."""
+    x = sessions_data()["days"].get(day)
+    if not x:
+        raise ApiError("No hay actividades ese día.", 404)
+    return x
 
 
 def night_status(rows, pending):
@@ -1348,6 +1488,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(fitness(start, end))
             elif u.path == "/api/activities":
                 self.send_json(activities(start, end))
+            elif u.path == "/api/sessions":
+                self.send_json(sessions_list())
+            elif u.path == "/api/session":
+                self.send_json(session_day(q.get("day", "")))
             elif u.path == "/api/raw":
                 self.send_json(raw(q.get("dataset", ""), q.get("day", "")))
             elif u.path.startswith("/api/activity/") and u.path.endswith("/download"):
