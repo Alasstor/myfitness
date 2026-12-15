@@ -271,6 +271,14 @@ BIKE_HR_DAYS_MAX = 90      # si en 6 semanas no hay bastantes sesiones, hasta 90
 BIKE_HR_HALF_LIFE = 21     # una sesión de hace 3 semanas pesa la mitad que una de hoy
 
 
+def hr_plausible(a):
+    """¿Es creíble el pulso de esta sesión de bici? No si la FC media está por debajo de 100 ppm con
+    un IF de 0,65 o más: a esa intensidad nadie va tan bajo, es un sensor que falla (pasó en julio
+    de 2026: 96–98 ppm a 170 W)."""
+    hr, ifac = a.get("averageHR") or 0, a.get("intensityFactor") or 0
+    return not (hr and hr < 100 and ifac >= 0.65)
+
+
 def bike_hr_model(acts, today):
     """Relación pulso–potencia de tus últimas semanas de bici, para el pulso de rodillo y bici.
 
@@ -302,7 +310,7 @@ def bike_hr_model(acts, today):
                 continue
             hr, dur = a.get("averageHR"), a.get("duration") or 0
             pw = a.get("avgPower") or a.get("normPower")
-            if not hr or not pw or dur < 1200 or not 80 <= hr <= 220 or not 40 <= pw <= 600:
+            if not hr or not pw or dur < 1200 or not 80 <= hr <= 220 or not 40 <= pw <= 600 or not hr_plausible(a):
                 continue
             age = (today - date.fromisoformat(day)).days
             out.append({"day": day, "p": float(pw), "hr": float(hr),

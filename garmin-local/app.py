@@ -1337,6 +1337,21 @@ def session_day(day):
     return x
 
 
+def evolution(start, end):
+    """Gráficas de «¿Sube la forma de verdad?»: eficiencia, pulso a potencia fija y desacople."""
+    f = fitness_data()
+    con = db()
+    acts = [json.loads(j) for (j,) in con.execute("SELECT json FROM activities ORDER BY day")]
+    con.close()
+    first = min(((a.get("startTimeLocal") or "")[:10] for a in acts if a.get("startTimeLocal")), default=end)
+    start = max(start, first)
+    ftp = (f.get("plan") or {}).get("ftp")
+    ref = int(round(0.7 * ftp / 10) * 10) if ftp else 140      # potencia de referencia: ~70 % del FTP
+    days = sessions_data()["days"]
+    rows = sesion.evolution(acts, days, start, end, ref)
+    return {"rows": rows, "ref_watts": ref, "summary": sesion.evolution_summary(rows, ref)}
+
+
 def night_status(rows, pending):
     """Qué hay descargado de la noche de hoy (sueño, VFC, FC en reposo) y a qué hora se descargó.
 
@@ -1490,6 +1505,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(activities(start, end))
             elif u.path == "/api/sessions":
                 self.send_json(sessions_list())
+            elif u.path == "/api/evolution":
+                self.send_json(evolution(start, end))
             elif u.path == "/api/session":
                 self.send_json(session_day(q.get("day", "")))
             elif u.path == "/api/raw":

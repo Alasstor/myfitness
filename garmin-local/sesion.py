@@ -350,15 +350,13 @@ def analyze_day(day, acts, streams, plan, ctx):
             if exp is not None and dur >= 1200:
                 x["hr_expected"] = exp
                 x["hr_diff"] = round(a["averageHR"] - exp)
-            ef = (a.get("normPower") or pw) / a["averageHR"]
+            ef = pw / a["averageHR"]
             x["ef"] = round(ef, 2)
             ifac = a.get("intensityFactor")
             if ifac and 0.55 <= ifac <= 0.8 and dur >= 1800:
                 since = (day_d - timedelta(days=90)).isoformat()
-                prev = [(b.get("normPower") or b.get("avgPower")) / b["averageHR"] for b in ctx["all_acts"]
-                        if forma.sport_group(_type(b)) == "Ciclismo" and since <= (b.get("startTimeLocal") or "")[:10] < day
-                        and b.get("averageHR") and (b.get("normPower") or b.get("avgPower"))
-                        and 0.55 <= (b.get("intensityFactor") or 0) <= 0.8 and (b.get("duration") or 0) >= 1800]
+                prev = [_ef(b) for b in ctx["all_acts"]
+                        if since <= (b.get("startTimeLocal") or "")[:10] < day and _bike_z2(b)]
                 if len(prev) >= 3:
                     m = sum(prev) / len(prev)
                     x["ef_mean"] = round(m, 2)
@@ -510,3 +508,124 @@ def analyze_day(day, acts, streams, plan, ctx):
     if goal and goal.get("week_load") and load:
         res["goal_pct"] = round(load / goal["week_load"] * 100)
     return res
+
+
+# ---------------------------------------------------------------- evolución: ¿sube la forma de verdad?
+
+EVO_WINDOW = 42          # mediana móvil de 6 semanas
+EVO_MIN = 3              # sesiones mínimas en la ventana para dar media
+
+
+def _bike_z2(a):
+    """Sesión de bici de zona 2 apta para la eficiencia: IF 0,55–0,80, 30 min o más, pulso y potencia
+    creíbles (forma.hr_plausible: descarta el pulso de un sensor que falla)."""
+    ifac = a.get("intensityFactor") or 0
+    return (forma.sport_group(_type(a)) == "Ciclismo" and a.get("averageHR") and a.get("avgPower")
+            and 0.55 <= ifac <= 0.8 and (a.get("duration") or 0) >= 1800 and forma.hr_plausible(a))
+
+
+def _ef(a):
+    """Eficiencia: potencia media / pulso medio (W por latido). La media, no la normalizada, para que
+    las salidas en exterior (con bajadas sin pedalear) se comparen bien con el rodillo."""
+    return a["avgPower"] / a["averageHR"]
+
+
+def evolution(acts, session_days, start, end, ref_watts):
+    """Series diarias (de start a end) para ver si la forma sube de verdad.
+
+    ef: eficiencia de cada sesión de bici en zona 2 (potencia media / FC media, W por latido);
+    ef_avg: su mediana de las 6 semanas anteriores (con 3 sesiones o más; la mediana no se deja
+    arrastrar por una sesión rara).
+    hr_ref: pulso esperado a ref_watts con tu relación pulso–potencia de bici de ese momento
+            (forma.bike_hr_model, recalculada cada semana): si baja, mueves esos vatios con menos pulso.
+    dc: desacople aeróbico de la sesión (bici o carrera); drift: deriva de pulso (elíptica, cinta);
+    dc_avg: mediana de 6 semanas de los dos. dc_lo/dc_hi: franja buena (0–5 %).
+    acts: resúmenes de Garmin; session_days: {día: análisis del día} (analyze_day).
+    """
+    d0, d1 = date.fromisoformat(start), date.fromisoformat(end)
+    first = d0 - timedelta(days=EVO_WINDOW)
+    ef_by_day = {}
+    for a in acts:
+        d = (a.get("startTimeLocal") or "")[:10]
+        if d and first.isoformat() <= d <= end and _bike_z2(a):
+            ef_by_day.setdefault(d, []).append(_ef(a))
+    dc_by_day, dr_by_day = {}, {}
+    for d, x in session_days.items():
+        for a in x.get("acts") or []:
+            if a.get("decoupling") is not None:
+                dc_by_day.setdefault(d, []).append(a["decoupling"])
+            if a.get("drift") is not None:
+                dr_by_day.setdefault(d, []).append(a["drift"])
+    bikes = [a for a in acts if forma.sport_group(_type(a)) == "Ciclismo" and a.get("averageHR")
+             and (a.get("avgPower") or a.get("normPower")) and forma.hr_plausible(a)]
+    rows, hr_ref, d = [], None, d0
+    days = []
+    while d <= d1:
+        days.append(d)
+        d += timedelta(days=1)
+    for i, d in enumerate(days):
+        ds = d.isoformat()
+        if i == 0 or d.weekday() == 6 or d == d1:            # cada domingo (y el primer y último día)
+            m = forma.bike_hr_model(bikes, d)
+            hr_ref = forma.bike_hr(m, ref_watts) if m else None
+        lo = (d - timedelta(days=EVO_WINDOW - 1)).isoformat()
+        efw = sorted(v for k, vs in ef_by_day.items() if lo <= k <= ds for v in vs)
+        dcw = sorted(v for src in (dc_by_day, dr_by_day) for k, vs in src.items() if lo <= k <= ds for v in vs)
+        ef = ef_by_day.get(ds)
+        dc = dc_by_day.get(ds)
+        dr = dr_by_day.get(ds)
+        rows.append({"day": ds,
+                     "ef": round(sum(ef) / len(ef), 3) if ef else None,
+                     "ef_avg": round(_median(efw), 3) if len(efw) >= EVO_MIN else None,
+                     "hr_ref": hr_ref,
+                     "dc": round(sum(dc) / len(dc), 1) if dc else None,
+                     "drift": round(sum(dr) / len(dr), 1) if dr else None,
+                     "dc_avg": round(_median(dcw), 1) if len(dcw) >= EVO_MIN else None,
+                     "dc_lo": 0, "dc_hi": 5})
+    return rows
+
+
+def _median(xs):
+    xs = sorted(xs)
+    n = len(xs)
+    return (xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2) if n else None
+
+
+def evolution_summary(rows, ref_watts):
+    """Lectura en una frase: el valor de ahora frente al de hace 6 semanas (o, si entonces no
+    había datos, frente al último que haya de antes, diciendo de cuándo es)."""
+    if not rows:
+        return None
+    last = rows[-1]
+    limit = (date.fromisoformat(last["day"]) - timedelta(days=EVO_WINDOW)).isoformat()
+
+    def back(key):
+        return next((r for r in reversed(rows) if r["day"] <= limit and r.get(key) is not None), None)
+
+    def when(r):
+        d = date.fromisoformat(r["day"])
+        return "" if r["day"] >= (date.fromisoformat(limit) - timedelta(days=7)).isoformat() \
+            else f" (frente a {forma.MESES[d.month - 1]} de {d.year}, lo último comparable)"
+    out, parts, score = {"ref_watts": ref_watts}, [], 0
+    b = back("ef_avg")
+    if last.get("ef_avg") and b:
+        ch = (last["ef_avg"] - b["ef_avg"]) / b["ef_avg"] * 100
+        out["ef_change"] = round(ch, 1)
+        score += 1 if ch >= 2 else -1 if ch <= -2 else 0
+        parts.append(f"tu eficiencia en zona 2 {'ha subido' if ch >= 2 else 'ha bajado' if ch <= -2 else 'se mantiene'}"
+                     + (f" un {_es(abs(ch), 0)} %" if abs(ch) >= 2 else "") + when(b))
+    b = back("hr_ref")
+    if last.get("hr_ref") is not None and b:
+        ch = last["hr_ref"] - b["hr_ref"]
+        out["hr_change"] = ch
+        score += 1 if ch <= -3 else -1 if ch >= 3 else 0
+        parts.append(f"a {ref_watts} W vas {'con ' + str(-ch) + ' pulsaciones menos' if ch <= -3 else 'con ' + str(ch) + ' pulsaciones más' if ch >= 3 else 'con el mismo pulso'}" + when(b))
+    if last.get("dc_avg") is not None:
+        parts.append(f"tu pulso se desacopla de media un {_es(last['dc_avg'], 1)} %"
+                     + (" (buena base aeróbica)" if last["dc_avg"] < 5 else " (por encima del 5 %: aún hay margen en la base)"))
+    if not parts:
+        return None
+    lead = ("La forma sube de verdad" if score >= 1 else "La forma baja" if score <= -1 else "La forma se mantiene")
+    out["level"] = "ok" if score >= 1 else "warn" if score <= -1 else ""
+    out["text"] = f"{lead}: " + "; ".join(parts) + "."
+    return out
