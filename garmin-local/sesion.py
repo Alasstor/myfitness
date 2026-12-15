@@ -318,7 +318,12 @@ def analyze_day(day, acts, streams, plan, ctx):
              "np": round(a["normPower"]) if a.get("normPower") else None,
              "te_aer": a.get("aerobicTrainingEffect"), "te_an": a.get("anaerobicTrainingEffect"),
              "zones": [round((a.get(f"hrTimeInZone_{i}") or 0) / 60) for i in range(1, 6)],
-             "done": done_kind(a), "items": [], "has_series": bool(s)}
+             "done": done_kind(a), "items": [], "has_series": bool(s),
+             "feeling": (ctx.get("feelings") or {}).get(a.get("activityId"))}
+        # Sin pulso: la carga es estimada y casi no se puede analizar (¿banda o reloj sin poner?)
+        if (t in SPORT_VERSION and t not in ("lap_swimming", "open_water_swimming")
+                and not a.get("averageHR") and dur >= 900):
+            x["no_hr"] = True
         group = forma.sport_group(t)
         # Cumplimiento: tiempo dentro del rango del entreno (potencia en bici, pulso en el resto)
         if ver and s:
@@ -400,6 +405,22 @@ def analyze_day(day, acts, streams, plan, ctx):
 
     # ---- valoración de cada actividad
     for x in out_acts:
+        if x.get("no_hr"):
+            x["items"].append(("bad", "Sesión sin pulso: ¿llevabas la banda o el reloj bien puesto? Sin pulso, su carga es "
+                                      "estimada y no se puede comparar con lo que tocaba ni con tus otras sesiones."))
+        fe = x.get("feeling") or {}
+        if fe.get("rpe"):
+            r_, kname = fe["rpe"], {"aerobico": "zona 2", "suave": "rodaje suave", "tempo": "tempo", "calidad": "calidad"}.get(x["done"], "sesión")
+            if x["done"] in ("aerobico", "suave") and r_ >= 7:
+                x["items"].append(("warn", f"Te costó un {r_}/10 en una sesión de {kname}: más de lo normal, puede ser fatiga acumulada."))
+            elif x["done"] in ("calidad", "tempo") and r_ <= 4:
+                x["items"].append(("ok", f"Una sesión de {kname} que te resultó fácil ({r_}/10): buena señal."))
+            else:
+                x["items"].append(("ok", f"Esfuerzo percibido: {r_}/10."))
+        if fe.get("pain"):
+            x["items"].append(("warn", "Anotaste molestias" + (f": «{fe['note']}»" if fe.get("note") else "") + "."))
+        elif fe.get("note"):
+            x["items"].append(("ok", f"Tu nota: «{fe['note']}»."))
         r = x.get("range")
         if r:
             what = "potencia" if r["key"] == "power" else "pulso"
@@ -494,7 +515,8 @@ def analyze_day(day, acts, streams, plan, ctx):
     worst = [i for x in out_acts for i in x["items"] if i["level"] != "ok" and "rango" not in i["text"]]
     good = [i for x in out_acts for i in x["items"] if i["level"] == "ok" and ("más que tu media" in i["text"] or "Mejor potencia" in i["text"] or "Desacople" in i["text"])]
     if worst:
-        level = max(level, worst[0]["level"], key=lambda l: LEVELS[l])
+        worst.sort(key=lambda i: -LEVELS[i["level"]])          # lo más grave, primero
+        level = max([level] + [i["level"] for i in worst], key=lambda l: LEVELS[l])
         body = worst[0]["text"]
     elif good:
         body = good[0]["text"]
@@ -502,7 +524,10 @@ def analyze_day(day, acts, streams, plan, ctx):
         body = None
     load = sum(x["load"] or 0 for x in out_acts)
     goal = ctx.get("goal")
+    if any(x.get("no_hr") for x in out_acts):
+        level = "bad" if level != "bad" else level
     res = {"day": day, "verdict": verdict, "level": level, "body": body, "minutes": minutes,
+           "no_hr": any(x.get("no_hr") for x in out_acts),
            "load": round(load) if load else None, "planned": planned,
            "planned_title": (plan or {}).get("title"), "done": done, "acts": out_acts}
     if goal and goal.get("week_load") and load:

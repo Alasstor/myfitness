@@ -209,6 +209,9 @@ def db():
         id INTEGER PRIMARY KEY, day TEXT, version INTEGER, status TEXT, json TEXT, updated REAL)""")
     # Entreno que la app proponía cada día (el último antes de entrenar), para comparar lo que hiciste
     con.execute("""CREATE TABLE IF NOT EXISTS plans(day TEXT PRIMARY KEY, json TEXT, updated REAL)""")
+    # Cómo te sentiste en cada actividad: esfuerzo percibido (1–10), molestias y una nota
+    con.execute("""CREATE TABLE IF NOT EXISTS feelings(
+        id INTEGER PRIMARY KEY, day TEXT, rpe INTEGER, pain INTEGER, note TEXT, updated REAL)""")
     return con
 
 
@@ -935,6 +938,7 @@ def get_status():
     ds = {r[0]: {"first": r[1], "last": r[2], "days": r[3]}
           for r in con.execute("SELECT dataset, min(day), max(day), count(*) FROM daily GROUP BY dataset")}
     a = con.execute("SELECT min(day), max(day), count(*) FROM activities").fetchone()
+    last_sync = con.execute("SELECT max(updated) FROM daily").fetchone()[0]
     v = con.execute("SELECT count(*), sum(vo2 IS NOT NULL), min(CASE WHEN vo2 IS NOT NULL THEN day END) FROM fitdata").fetchone()
     pend = con.execute("""SELECT count(*) FROM activities a LEFT JOIN fitdata f ON f.id = a.id WHERE f.id IS NULL AND (
         lower(json_extract(a.json, '$.activityType.typeKey')) LIKE '%run%' OR lower(json_extract(a.json, '$.activityType.typeKey')) LIKE '%cycl%'
@@ -948,6 +952,7 @@ def get_status():
         "activities": {"first": a[0], "last": a[1], "count": a[2]},
         "vo2files": {"read": v[0], "with_vo2": v[1] or 0, "first": v[2], "unread_activities": pend},
         "sync": SYNC, "today": date.today().isoformat(), "settings": get_settings(),
+        "last_sync": last_sync, "now": time.time(),
         "platform": PLATFORM, "build": BUILD, "repo": REPO,
     }
 
@@ -1016,7 +1021,8 @@ def fitness_data():
     key = (con.execute("SELECT count(*), max(updated) FROM daily").fetchone(),
            con.execute("SELECT count(*), max(updated) FROM activities").fetchone(),
            json.dumps(get_settings()), date.today().isoformat(),
-           con.execute("SELECT count(*), max(updated) FROM fitdata").fetchone())
+           con.execute("SELECT count(*), max(updated) FROM fitdata").fetchone(),
+           con.execute("SELECT count(*), max(updated) FROM feelings").fetchone())
     if _FIT_CACHE["key"] == key:
         con.close()
         return _FIT_CACHE["val"]
@@ -1161,7 +1167,8 @@ def fitness_data():
         runs_hr = [a["averageHR"] for a in acts
                    if (a.get("activityType") or {}).get("typeKey") in ("running", "treadmill_running", "trail_running")
                    and a.get("averageHR") and (a.get("duration") or 0) >= 1200 and (a.get("startTimeLocal") or "") >= year_ago]
-        prof = {"night_pending": night_pending, "goal_ramp": st.get("subida_forma", 3)}
+        prof = {"night_pending": night_pending, "goal_ramp": st.get("subida_forma", 3),
+                "feelings": recent_feelings(acts, 3)}
         if len(swim) >= 5:
             q = statistics.quantiles(swim, n=20)
             prof.update(swim_fast=q[3], swim_mid=statistics.median(swim), swim_easy=q[15])
@@ -1257,6 +1264,106 @@ def night_pending_info(day):
     return {"minutes": round(ms / 60000)}
 
 
+def load_feelings():
+    con = db()
+    out = {i: {"day": d, "rpe": r, "pain": bool(p), "note": n or ""}
+           for i, d, r, p, n in con.execute("SELECT id, day, rpe, pain, note FROM feelings")}
+    con.close()
+    return out
+
+
+def recent_feelings(acts, days):
+    """Lo que anotaste de las actividades de los últimos días, con el tipo de sesión que fue."""
+    since = (date.today() - timedelta(days=days)).isoformat()
+    fe = load_feelings()
+    out = []
+    for a in acts:
+        f = fe.get(a.get("activityId"))
+        if f and f["day"] >= since:
+            out.append({**f, "done": sesion.done_kind(a)})
+    return out
+
+
+def save_feeling(body):
+    """Guarda (o borra, si viene vacío) cómo te sentiste en una actividad."""
+    try:
+        aid = int(body.get("id"))
+    except (TypeError, ValueError):
+        raise ApiError("Falta la actividad.", 400)
+    con = db()
+    row = con.execute("SELECT day FROM activities WHERE id=?", (aid,)).fetchone()
+    if not row:
+        con.close()
+        raise ApiError("No encuentro esa actividad.", 404)
+    rpe = body.get("rpe")
+    if rpe in ("", None):
+        rpe = None
+    else:
+        try:
+            rpe = int(rpe)
+        except (TypeError, ValueError):
+            con.close()
+            raise ApiError("El esfuerzo tiene que ser un número del 1 al 10.", 400)
+        if not 1 <= rpe <= 10:
+            con.close()
+            raise ApiError("El esfuerzo tiene que ser un número del 1 al 10.", 400)
+    pain = 1 if body.get("pain") else 0
+    note = str(body.get("note") or "").strip()[:300]
+    with con:
+        if rpe is None and not pain and not note:
+            con.execute("DELETE FROM feelings WHERE id=?", (aid,))
+        else:
+            con.execute("INSERT OR REPLACE INTO feelings(id, day, rpe, pain, note, updated) VALUES (?,?,?,?,?,?)",
+                        (aid, row[0], rpe, pain, note, time.time()))
+    con.close()
+    log("INFO", f"Sensaciones guardadas: actividad {aid} ({row[0]}), esfuerzo {rpe}, molestias {'sí' if pain else 'no'}")
+    return {"ok": True}
+
+
+def week_data(day):
+    """La semana (lunes a domingo) que contiene `day`: qué tocaba, qué hiciste, carga y objetivo."""
+    d = parse_day(day, date.today())
+    monday = d - timedelta(days=d.weekday())
+    f = fitness_data()
+    rows = f.get("rows") or []
+    R = {r["day"]: r for r in rows}
+    days_an = sessions_data()["days"]
+    con = db()
+    plans = {k: json.loads(j) for k, j in con.execute("SELECT day, json FROM plans WHERE day BETWEEN ? AND ?",
+                                                     (monday.isoformat(), (monday + timedelta(days=6)).isoformat()))}
+    con.close()
+    today = date.today()
+    plan_now = f.get("plan") or {}
+    out = []
+    for i in range(7):
+        x = monday + timedelta(days=i)
+        ds = x.isoformat()
+        pl = plans.get(ds)
+        if not pl and plan_now.get("day") == ds:
+            pl = plan_now
+        an = days_an.get(ds)
+        out.append({"day": ds, "today": x == today, "future": x > today,
+                    "planned": {"kind": pl.get("kind"), "title": pl.get("title")} if pl else None,
+                    "done": {k: an.get(k) for k in ("verdict", "level", "minutes", "no_hr", "body")}
+                    | {"types": [a["type"] for a in an.get("acts", [])]} if an else None,
+                    "load": round(R[ds]["load"]) if R.get(ds) and R[ds].get("load") else None})
+    ramp = get_settings().get("subida_forma", 3)
+    goal = None
+    if ramp:
+        g = forma.weekly_goal(rows, min(max(monday, today if monday <= today else monday), monday + timedelta(days=6)), ramp)
+        if g:
+            done = sum(x["load"] or 0 for x in out if x["day"] <= today.isoformat())
+            last = min(monday + timedelta(days=6), today)
+            ctl_now = (R.get(last.isoformat()) or {}).get("ctl")
+            goal = {"week_load": g["week_load"], "done": round(done), "ctl_start": g["ctl_start"], "ctl_goal": g["ctl_goal"],
+                    "ctl_now": round(ctl_now, 1) if ctl_now is not None else None, "deload": g["deload"],
+                    "status": g["status"] if monday <= today <= monday + timedelta(days=6) else
+                    ("cumplido" if done >= g["week_load"] else "no_cumplido") if monday + timedelta(days=6) < today else "futura"}
+    return {"monday": monday.isoformat(), "days": out, "goal": goal,
+            "prev": (monday - timedelta(days=7)).isoformat(), "next": (monday + timedelta(days=7)).isoformat(),
+            "is_current": monday <= today <= monday + timedelta(days=6)}
+
+
 def save_plan(plan):
     """Guarda el entreno que se propone para su día (se sobrescribe hasta que entrenas: queda el
     último que viste antes de entrenar). Así luego se compara lo que hiciste con lo que tocaba."""
@@ -1280,7 +1387,8 @@ def sessions_data():
     f = fitness_data()
     con = db()
     key = (id(f), con.execute("SELECT count(*), max(updated) FROM streams").fetchone(),
-           con.execute("SELECT count(*), max(updated) FROM plans").fetchone())
+           con.execute("SELECT count(*), max(updated) FROM plans").fetchone(),
+           con.execute("SELECT count(*), max(updated) FROM feelings").fetchone())
     if _SES_CACHE["key"] == key:
         con.close()
         return _SES_CACHE["val"]
@@ -1297,13 +1405,14 @@ def sessions_data():
         if d >= since.isoformat():
             by_day.setdefault(d, []).append(a)
     loads = {i: v["v"] for i, v in (f.get("trimps") or {}).items()}
+    feelings = load_feelings()
     rows = f.get("rows") or []
     ramp = get_settings().get("subida_forma", 3)
     out = {}
     for d in sorted(by_day, reverse=True):
         try:
             goal = forma.weekly_goal(rows, date.fromisoformat(d), ramp) if ramp else None
-            ctx = {"all_acts": acts, "loads": loads, "goal": goal}
+            ctx = {"all_acts": acts, "loads": loads, "goal": goal, "feelings": feelings}
             out[d] = sesion.analyze_day(d, by_day[d], streams, plans.get(d), ctx)
         except Exception as ex:
             log("ERROR", f"Análisis de sesiones: error al analizar el {d}", exc=True)
@@ -1505,6 +1614,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(activities(start, end))
             elif u.path == "/api/sessions":
                 self.send_json(sessions_list())
+            elif u.path == "/api/week":
+                self.send_json(week_data(q.get("day", "")))
             elif u.path == "/api/evolution":
                 self.send_json(evolution(start, end))
             elif u.path == "/api/session":
@@ -1604,6 +1715,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True})
             elif u.path == "/api/update":
                 self.send_json({"ok": True, "changed": apply_update()})
+            elif u.path == "/api/feeling":
+                self.send_json(save_feeling(body))
             elif u.path == "/api/settings":
                 save_settings(body)
                 self.send_json({"ok": True, "settings": get_settings()})

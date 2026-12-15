@@ -712,6 +712,16 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
                 add("warn", x)
 
     soft = []   # señales del cuerpo: rodaje suave
+    # Cómo te sentiste (lo que anotas tras cada sesión): también es el cuerpo hablando
+    feel = [f for f in (prof or {}).get("feelings") or []
+            if 0 < (target - date.fromisoformat(f["day"])).days <= 2]
+    pain = next((f for f in sorted(feel, key=lambda f: f["day"], reverse=True) if f.get("pain")), None)
+    hard_feel = next((f for f in feel if (target - date.fromisoformat(f["day"])).days == 1
+                      and (f.get("rpe") or 0) >= 8 and f.get("done") in ("aerobico", "suave")), None)
+    if hard_feel:
+        dh = date.fromisoformat(hard_feel["day"])
+        soft.append(f"El {DIAS[dh.weekday()]} {dh.day}, una sesión de {'zona 2' if hard_feel['done'] == 'aerobico' else 'rodaje suave'} "
+                    f"te costó un {hard_feel['rpe']}/10: tu cuerpo va cargado.")
     if hrv_low and hrv_low_streak < 2 and not rhr_high:
         soft.append("Tu VFC de anoche está por debajo de tu rango normal.")
     if rhr_high and not hrv_low:
@@ -723,10 +733,15 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         load_cap.append(f"Has subido la carga muy deprisa (ratio agudo:crónico {_es(acwr, 2)}).")
     if streak >= 6 and not fatigued and not body_tired:
         load_cap.append(f"Llevas {streak} días seguidos entrenando.")
+    if pain:
+        dp = date.fromisoformat(pain["day"])
+        load_cap.append(f"Anotaste molestias el {DIAS[dp.weekday()]} {dp.day}"
+                        + (f" («{pain['note']}»)" if pain.get("note") else "")
+                        + ": hoy sin intensidad y sin impacto (nada de carrera).")
     if hard3 >= 2:
         load_cap.append(f"Llevas {hard3} sesiones duras en los últimos 3 días.")
     elif hard_yday:
-        load_cap.append("Ayer hiciste una sesión dura.")
+        load_cap.append(f"{'Hoy has hecho' if trained_today else 'Ayer hiciste'} una sesión dura.")
     if mono is not None and mono > 2 and streak >= 4:
         load_cap.append(f"Semana muy monótona (monotonía {_es(mono, 2)}) y {streak} días seguidos.")
     elif 5 <= streak < 6:
@@ -837,6 +852,8 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         run_block = "corriste fuerte hace menos de 48 h y el impacto necesita más recuperación"
     elif runs2 and kind in ("umbral", "vo2"):
         run_block = "corriste en los dos últimos días: mejor no sumar series de impacto"
+    if pain:
+        run_block = "anotaste molestias hace poco: mejor sin impacto"
     sports = sport_versions(kind, z, ftp, prof or {}, run_block)
     apply_goal(sports, kind, goal)
     if goal and kind in ("aerobico", "larga"):

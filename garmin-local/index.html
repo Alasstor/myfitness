@@ -240,6 +240,41 @@ td .t{font-size:13px;color:var(--muted)}
 .bike-check{margin-top:18px}
 .goal{margin-top:18px}
 .sessions{display:flex;flex-direction:column;gap:20px}
+.glance{padding:16px 20px;margin-bottom:22px}
+.glance-state{margin:0;font-size:16px;display:flex;gap:10px;align-items:baseline}
+.glance-state b{font-size:19px;font-stretch:85%}
+.glance-state::before{content:"";flex:none;width:12px;height:12px;border-radius:50%;background:var(--ok);transform:translateY(-1px)}
+.glance-state.warn::before{background:var(--warn)}.glance-state.bad::before{background:var(--bad)}
+.glance-alert{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:var(--bad-soft);font-size:14px}
+.week-head{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+.week-nav{display:flex;gap:4px}.week-nav .btn{padding:2px 10px;font-size:16px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:8px}
+.wd{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px 6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font:inherit;cursor:default;min-width:0}
+.wd.has{cursor:pointer}.wd.has:hover{background:var(--surface-2)}
+.wd.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.wd.future{opacity:.75}
+.wd-dow{font-size:12px;color:var(--muted);text-transform:uppercase;font-weight:700}
+.wd-num{font-size:15px;font-weight:700}
+.wd-plan{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.wd-done{font-size:13px;font-weight:600;display:flex;align-items:center;gap:4px;white-space:nowrap}
+.wd-done::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--ok)}
+.wd-done.warn::before{background:var(--warn)}.wd-done.bad::before{background:var(--bad)}
+.wd-done.none{color:var(--muted);font-weight:400}.wd-done.none::before{display:none}
+.wd-bar{width:60%;height:26px;display:flex;align-items:flex-end;margin-top:2px}
+.wd-bar i{display:block;width:100%;background:var(--accent);opacity:.55;border-radius:3px 3px 0 0;min-height:0}
+.week-goal{margin:10px 0 0;font-size:14px;color:var(--muted)}
+.week-goal b{color:var(--ink)}
+.plan-more{margin-top:14px}
+.plan-more > summary,#statusMore > summary{cursor:pointer;font-weight:700;list-style:revert}
+.plan-more > summary{font-size:15px;padding:8px 0;color:var(--accent)}
+.feel{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2)}
+.feel .rpe{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 8px}
+.feel .rpe button{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.feel .rpe button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.feel-row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.feel-row label{display:flex;gap:6px;align-items:center;font-size:14px}
+.feel-row input[type=text]{flex:1;min-width:160px}
+.feel .note{margin:6px 0 0}
 .session .ses-when{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700}
 .session .ses-verdict{font-size:26px;line-height:1.15;font-weight:700;font-stretch:80%;margin:6px 0 4px;display:flex;gap:10px;align-items:baseline}
 .session .ses-verdict::before{content:"";flex:none;width:12px;height:12px;border-radius:3px;background:var(--ok);transform:translateY(-2px)}
@@ -432,6 +467,18 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 
       <div id="forma" hidden>
         <!-- HOY -->
+        <!-- RESUMEN (Hoy): cómo estás y cómo va la semana -->
+        <section class="card glance" data-pane="hoy" id="glance" hidden>
+          <p class="glance-state" id="glanceState"></p>
+          <p class="glance-alert" id="glanceAlert" hidden></p>
+          <div class="week-head">
+            <span class="label" id="weekTitle">Esta semana</span>
+            <span class="week-nav"><button class="btn small" id="weekPrev" aria-label="Semana anterior">‹</button><button class="btn small" id="weekNext" aria-label="Semana siguiente">›</button></span>
+          </div>
+          <div class="week" id="weekStrip"></div>
+          <p class="week-goal" id="weekGoal"></p>
+        </section>
+
         <div class="today" data-pane="hoy">
           <section class="plan" id="plan">
             <div class="plan-head">
@@ -445,6 +492,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
             <div class="seg wrap" id="planSports" role="tablist" aria-label="Deporte"></div>
             <p class="plan-note" id="planNote" hidden></p>
             <div class="fields plan-nums" id="planNums"></div>
+            <details class="plan-more" id="planMore">
+            <summary>Cómo hacerlo y por qué</summary>
             <div class="plan-body">
               <div style="min-width:0"><span class="label">Cómo</span><ul class="plan-steps" id="planSteps"></ul></div>
               <div style="min-width:0"><span class="label">Por qué</span><ul class="reasons" id="reasons"></ul></div>
@@ -465,10 +514,13 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
               </table></div>
             </div>
             <p class="note" id="planFoot"></p>
+            </details>
           </section>
           <section class="status">
-            <h2 class="pane-title">Cómo estás</h2>
-            <div class="fields ind" id="ind"></div>
+            <details id="statusMore" open>
+              <summary class="pane-title">Cómo estás</summary>
+              <div class="fields ind" id="ind"></div>
+            </details>
           </section>
         </div>
 
@@ -586,6 +638,10 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
               <dd>Tus zonas de pulso de Garmin son generales y salen sobre todo de correr; en bici el pulso va más bajo al mismo esfuerzo. Por eso, en rodillo y bici el pulso objetivo sale de tus sesiones de bici de las últimas 6 semanas (hasta 90 días si hay pocas): regresión lineal ponderada <code>pulso = a + b × vatios</code> con la FC media y la potencia media de cada sesión de 20 min o más (las dos cuentan igual los ratos sin pedalear). Cada sesión pesa sus minutos × <code>0,5^(días / 21)</code>, así que las recientes cuentan más. Se descartan las que quedan a más de 15 ppm de la recta (sensor que falla) y se limita la pendiente a 0,15–0,8 ppm/W. Hacen falta 3 sesiones; si todas van a potencias parecidas (menos de 20 W de diferencia), se usa una pendiente típica de 0,4 ppm/W que pasa por tu media. Después, a los vatios del entreno se les aplica la recta. Si no hay datos, se usan tus zonas de Garmin, pero solo como máximo. En las series cortas el pulso tarda en subir: manda la potencia.</dd>
               <dt>Análisis de cada sesión</dt>
               <dd>Del archivo .FIT de cada actividad del último año se guarda el pulso, la potencia y la velocidad en medias de 10 s de tiempo en movimiento (las pausas de más de 15 s no cuentan); se leen solos al descargar, hasta 150 por vez. Cada día se compara con el entreno que la app te proponía (el último que se calculó antes de entrenar; se guarda desde diciembre de 2026). <b>Rango del entreno</b>: % del tiempo de la parte central (sin los 10 primeros minutos ni los 5 últimos) con la potencia (bici) o el pulso (resto) dentro del rango; los ratos a 0 W no cuentan. <b>Desacople aeróbico</b> (Friel): en sesiones constantes de 40 min o más (variación por minutos por debajo del 15 %), <code>EF = vatios (o km/h) / pulso</code> en cada mitad de la parte central y <code>desacople = (EF1 − EF2) / EF1</code>; menos del 5 % = buena base aeróbica, 5–8 % = el pulso se fue subiendo, más del 8 % = se disparó. <b>Deriva de pulso</b> (elíptica, cinta, cardio: no miden potencia ni velocidad): cuánto sube el pulso medio de la segunda mitad frente a la primera, con los mismos umbrales; solo vale si mantuviste el mismo esfuerzo. En lo que no es bici también se da el tiempo por zonas de pulso de Garmin. <b>Eficiencia</b>: potencia normalizada / FC media en bici, comparada con tus sesiones de zona 2 (IF 0,55–0,80, 30 min o más) de los 90 días anteriores. <b>Tipo de sesión hecha</b>: con potencia, por el IF (0,88 o más = calidad, 0,80–0,88 = tempo, menos de 0,60 = suave, el resto zona 2); sin potencia, por el efecto anaeróbico (2 o más) y el tiempo en zonas 4–5 (15 % o más = calidad), zona 3 (40 % o más = tempo) o zona 1 (70 % o más = suave). <b>Más intensa de lo previsto</b> si tocaba zona 2 o suave y fue de tempo. <b>Veredicto</b>: más dura de lo previsto si tocaba zona 2 o suave y fue de calidad; más corta si duró menos del 80 % del mínimo; por encima del rango si pasó el 30 % del tiempo por encima. En natación: ritmo por 100 m, SWOLF y brazadas por largo frente a tu mediana de 90 días.</dd>
+              <dt>Cómo te sentiste</dt>
+              <dd>Tras cada actividad puedes anotar el esfuerzo percibido (1–10), si notaste molestias y una nota. Cuenta como una señal del cuerpo: si una sesión de zona 2 o suave te costó un 8 o más, al día siguiente toca rodaje suave; si anotas molestias, durante 2 días el entreno va sin intensidad y sin impacto (nada de carrera; en cinta, caminando). En el análisis, un 7 o más en zona 2 o suave se marca como posible fatiga.</dd>
+              <dt>La semana y los avisos</dt>
+              <dd>La franja de la semana muestra cada día lo que tocaba (el entreno guardado de ese día), lo que hiciste (minutos y color del veredicto) y la carga del día, con el objetivo de la semana debajo. Una sesión de bici, carrera, elíptica o cinta de 15 min o más sin pulso se marca en rojo: su carga es estimada y no se puede analizar. Al abrir la app, si la última descarga tiene más de 3 h (o falta la noche y han pasado 20 min), se actualiza sola.</dd>
               <dt>¿Sube la forma de verdad?</dt>
               <dd>Tres señales de adaptación, aparte de la carga. <b>Eficiencia en zona 2</b>: <code>potencia media / FC media</code> (W por latido) de cada sesión de bici con IF 0,55–0,80 y 30 min o más; la línea es la mediana de las 6 semanas anteriores (con 3 sesiones o más). Se usa la potencia media, no la normalizada, para que las salidas en exterior (con bajadas sin pedalear) se comparen bien con el rodillo. <b>Pulso a potencia fija</b>: el pulso esperado a alrededor del 70 % de tu FTP (redondeado a 10 W) con tu relación pulso–potencia de bici de cada momento (ver «Pulso en bici»), recalculada cada domingo. <b>Desacople aeróbico</b>: el de cada sesión constante (ver «Análisis de cada sesión») y, en elíptica y cinta, la deriva de pulso; la línea es su mediana de 6 semanas. Se descarta el pulso de las sesiones de bici con FC media por debajo de 100 ppm e IF de 0,65 o más (sensor que falla). <b>Lectura</b>: el valor de ahora frente al de hace 6 semanas, o frente al último anterior si entonces no había datos (lo dice); sube si la eficiencia mejora un 2 % o más y el pulso a potencia fija baja 3 ppm o más.</dd>
               <dt>Objetivo: subir la forma</dt>
@@ -774,6 +830,8 @@ async function loadData(){
     S.data = ov; S.acts = acts;
     renderFitness(fit);
     loadSessionToday();
+    loadWeek(S.week && !S.week.is_current ? S.week.monday : null);
+    maybeAutoSync();
     loadPmc();
     loadEvo();
     loadVo2();
@@ -1006,6 +1064,7 @@ function renderFitness(f){
   if (!has) return;
   const rows = f.rows;
   renderPlan(f.plan);
+  renderGlance(f.plan);
   const w = $('#warmup'), pp = f.params || {};
   if (pp.acts_with_hr === 0 && !pp.acts_estimated && (pp.acts_without_hr || 0) > 0){
     w.hidden = false;
@@ -1338,6 +1397,77 @@ function renderCoverage(){
       + '<label><input type="checkbox" value="__vo2" checked> VO2máx de Garmin (descarga el archivo de cada actividad de carrera o bici; tarda más)</label>';
   }
 }
+// ---------- resumen de Hoy y vista de la semana
+const KIND_SHORT = {descanso:'Descanso', recuperacion:'Recup.', suave:'Suave', aerobico:'Zona 2', larga:'Larga', umbral:'Umbral', vo2:'VO2máx'};
+function renderGlance(p){
+  const g = $('#glance');
+  if (!p){ g.hidden = true; return; }
+  g.hidden = false;
+  const st = {descanso:['bad','Toca descansar'], recuperacion:['bad','Toca recuperar'], suave:['warn','Tu cuerpo pide calma'],
+              umbral:['ok','Listo para apretar'], vo2:['ok','Listo para apretar'], aerobico:['ok','Listo para entrenar'], larga:['ok','Listo para entrenar']}[p.kind] || ['', ''];
+  const warns = (p.why || []).filter(x => x.level === 'warn' || x.level === 'bad').map(x => x.text);
+  const oks = (p.why || []).filter(x => x.level === 'ok' && /^Tu (VFC|FC en reposo)/.test(x.text)).map(x => x.text.replace(/\.$/, ''));
+  let sub = warns.length ? warns.slice(0, 2).join(' ') : oks.length ? oks.join(' · ') + '.' : '';
+  if (p.night && p.night.status === 'pending') sub = 'Aún no están los datos de esta noche: sincroniza el reloj y pulsa Actualizar. ' + sub;
+  $('#glanceState').className = 'glance-state ' + (LV[st[0]] || '');
+  $('#glanceState').innerHTML = `<span><b>${esc(st[1])}</b>${sub ? ' · ' + esc(sub) : ''}</span>`;
+}
+async function loadWeek(day){
+  try { S.week = await api('/api/week?day=' + (day || S.status.today)); } catch(e){ return; }
+  const w = S.week;
+  const maxLoad = Math.max(1, ...w.days.map(d => d.load || 0), w.goal ? w.goal.week_load / 7 * 1.3 : 0);
+  $('#weekTitle').textContent = w.is_current ? 'Esta semana' : `Semana del ${dayLong(w.monday)}`;
+  $('#weekNext').disabled = w.is_current;
+  $('#weekStrip').innerHTML = w.days.map(d => {
+    const dt = new Date(d.day + 'T12:00:00');
+    const plan = d.planned ? KIND_SHORT[d.planned.kind] || d.planned.title : (d.future ? '' : '—');
+    const done = d.done ? `<span class="wd-done ${LV[d.done.level] || ''}">${nf(d.done.minutes)}′</span>`
+                        : `<span class="wd-done none">${d.future ? '' : d.today ? 'pendiente' : 'libre'}</span>`;
+    const h = d.load ? Math.round(d.load / maxLoad * 100) : 0;
+    return `<button class="wd ${d.today ? 'today' : ''} ${d.future ? 'future' : ''} ${d.done ? 'has' : ''}" ${d.done ? `data-day="${d.day}"` : ''} title="${esc(d.done ? d.done.verdict : d.planned ? 'Tocaba: ' + d.planned.title : '')}">
+      <span class="wd-dow">${DOWS[dt.getDay()].slice(0, 3)}</span><span class="wd-num">${dt.getDate()}</span>
+      <span class="wd-plan">${esc(plan)}</span>${done}<span class="wd-bar"><i style="height:${h}%"></i></span></button>`;
+  }).join('');
+  const g = w.goal;
+  if (g){
+    const st = {detras:'vas por detrás', en_camino:'vas en camino', delante:'vas por delante', cumplido:'carga cumplida', no_cumplido:'no se alcanzó', futura:''}[g.status] || '';
+    $('#weekGoal').innerHTML = `Carga <b>${nf(g.done)}</b> de ${nf(g.week_load)}${g.deload ? ' (semana de descarga)' : ''} · forma física ${nf(g.ctl_start, 1)} → objetivo ${nf(g.ctl_goal, 1)}${g.ctl_now != null && !w.days[0].future ? `, ahora ${nf(g.ctl_now, 1)}` : ''}${st ? ' · ' + st : ''}`;
+  } else $('#weekGoal').textContent = 'Toca un día para ver cómo fue.';
+  // aviso: sesión sin pulso hoy o ayer
+  const recent = w.is_current ? w.days.filter(d => d.done && d.done.no_hr && (d.today || d.day === addDays(S.status.today, -1))) : [];
+  $('#glanceAlert').hidden = !recent.length;
+  if (recent.length) $('#glanceAlert').textContent = `Tu sesión ${recent[0].today ? 'de hoy' : 'de ayer'} no tiene pulso: ¿llevabas la banda o el reloj bien puesto? Sin pulso, su carga es estimada y no se puede analizar.`;
+}
+$('#weekPrev').onclick = () => loadWeek(addDays(S.week.monday, -7));
+$('#weekNext').onclick = () => loadWeek(S.week.next);
+$('#weekStrip').onclick = async e => {
+  const b = e.target.closest('[data-day]'); if (!b) return;
+  try {
+    const x = await api('/api/session?day=' + b.dataset.day);
+    renderSession(x, $('#sesToday'), b.dataset.day === S.status.today ? 'Así fue hoy' : `Así fue el ${dayLong(b.dataset.day)}`);
+    $('#sesToday').scrollIntoView({behavior: 'smooth', block: 'start'});
+  } catch(err){ toast(err.message, true); }
+};
+// Descarga automática al abrir: si la última tiene más de 3 h, o falta la noche y han pasado 20 min
+function maybeAutoSync(){
+  const st = S.status;
+  if (S.autoSynced || !st || !st.key_set || st.sync.running) return;
+  const age = st.last_sync ? st.now - st.last_sync : Infinity;
+  const night = S.fit && S.fit.plan && S.fit.plan.night && S.fit.plan.night.status === 'pending';
+  if (age > 3 * 3600 || (night && age > 20 * 60)){
+    S.autoSynced = true;
+    toast(night && age <= 3 * 3600 ? 'Buscando los datos de esta noche…' : 'Actualizando tus datos de Garmin…');
+    startSync({mode:'update'});
+  }
+}
+// Pliegues de Hoy: recuerda si los abres; en pantallas estrechas «Cómo estás» empieza plegado
+try {
+  const pm = localStorage.getItem('planMore'); if (pm === '1') $('#planMore').open = true;
+  const sm = localStorage.getItem('statusMore'); $('#statusMore').open = sm ? sm === '1' : !matchMedia('(max-width: 760px)').matches;
+} catch(e){}
+$('#planMore').ontoggle = () => { try { localStorage.setItem('planMore', $('#planMore').open ? '1' : '0'); } catch(e){} };
+$('#statusMore').ontoggle = () => { try { localStorage.setItem('statusMore', $('#statusMore').open ? '1' : '0'); } catch(e){} };
+
 // ---------- análisis de sesiones (Hoy y pestaña Sesiones)
 const DOWS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const dayLong = s => { const d = new Date(s + 'T12:00:00'); return `${DOWS[d.getDay()]} ${d.getDate()} de ${MONTHS_LONG[d.getMonth()]}`; };
@@ -1380,6 +1510,38 @@ function sesChart(a){
   legend.push(`<span>${nf(mins)} min en movimiento</span>`);
   return `<svg class="ses-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Pulso y ${outKey === 'power' ? 'potencia' : 'velocidad'} durante la sesión">${svg}</svg><div class="ses-legend">${legend.join('')}</div>`;
 }
+function feelForm(a){
+  if (['walking', 'hiking'].includes(a.type) || !a.id) return '';
+  const f = a.feeling || {};
+  const btns = Array.from({length: 10}, (_, i) => `<button type="button" data-rpe="${i + 1}" aria-pressed="${f.rpe === i + 1}">${i + 1}</button>`).join('');
+  return `<div class="feel" data-id="${a.id}">
+    <span class="label">¿Cómo te sentiste? Esfuerzo del 1 (muy fácil) al 10 (máximo)</span>
+    <div class="rpe">${btns}</div>
+    <div class="feel-row"><label><input type="checkbox" data-pain ${f.pain ? 'checked' : ''}> Molestias</label>
+    <input type="text" data-note maxlength="300" placeholder="Nota (opcional): dónde, cómo…" value="${esc(f.note || '')}"></div>
+    <p class="note" data-feel-msg>${f.rpe || f.pain || f.note ? 'Guardado. La app lo tiene en cuenta en los próximos entrenos.' : 'Si te costó más de lo normal o notas molestias, la app lo tendrá en cuenta.'}</p>
+  </div>`;
+}
+async function saveFeel(box, patch){
+  const cur = {id: box.dataset.id, rpe: +(box.querySelector('.rpe [aria-pressed=true]') || {dataset:{}}).dataset.rpe || null,
+               pain: box.querySelector('[data-pain]').checked, note: box.querySelector('[data-note]').value.trim()};
+  const body = Object.assign(cur, patch);
+  try {
+    await api('/api/feeling', {method:'POST', body});
+    box.querySelectorAll('.rpe button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.rpe === body.rpe)));
+    box.querySelector('[data-feel-msg]').textContent = 'Guardado. La app lo tiene en cuenta en los próximos entrenos.';
+    const f = await api('/api/fitness?start=' + S.start + '&end=' + S.end); renderFitness(f); loadWeek(S.week && S.week.monday);
+  } catch(e){ toast(e.message, true); }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.feel .rpe button'); if (!b) return;
+  const box = b.closest('.feel'), v = +b.dataset.rpe;
+  saveFeel(box, {rpe: b.getAttribute('aria-pressed') === 'true' ? null : v});
+});
+document.addEventListener('change', e => {
+  const box = e.target.closest('.feel'); if (!box) return;
+  if (e.target.matches('[data-pain]') || e.target.matches('[data-note]')) saveFeel(box, {});
+});
 function renderSession(x, el, when){
   if (!x){ el.hidden = true; return; }
   el.hidden = false;
@@ -1391,7 +1553,7 @@ function renderSession(x, el, when){
     const items = (a.items || []).map(i => `<li class="${LV[i.level] || ''}">${esc(i.text)}</li>`).join('');
     const nochart = !a.has_series && ['indoor_cycling', 'cycling', 'road_biking', 'running', 'elliptical', 'treadmill_running', 'indoor_cardio'].includes(a.type)
       ? `<p class="note">El detalle segundo a segundo (rango del entreno, desacople y gráfica) aparecerá cuando se descargue el archivo de esta actividad.</p>` : '';
-    return `<div class="ses-act"><div class="ses-act-head">${head}</div>${sesChart(a)}${nochart}${items ? `<ul class="reasons">${items}</ul>` : ''}</div>`;
+    return `<div class="ses-act"><div class="ses-act-head">${head}</div>${sesChart(a)}${nochart}${items ? `<ul class="reasons">${items}</ul>` : ''}${feelForm(a)}</div>`;
   }).join('');
   const meta = [x.planned_title ? `Tocaba: ${esc(x.planned_title)}` : 'Ese día no quedó guardado qué entreno tocaba',
                 x.load ? `carga del día ${nf(x.load)}${x.goal_pct ? ` (${nf(x.goal_pct)} % de la semana)` : ''}` : ''].filter(Boolean).join(' · ');
