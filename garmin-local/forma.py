@@ -735,9 +735,11 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         load_cap.append(f"Llevas {streak} días seguidos entrenando.")
     if pain:
         dp = date.fromisoformat(pain["day"])
+        until = dp + timedelta(days=2)
         load_cap.append(f"Anotaste molestias el {DIAS[dp.weekday()]} {dp.day}"
                         + (f" («{pain['note']}»)" if pain.get("note") else "")
-                        + ": hoy sin intensidad y sin impacto (nada de carrera).")
+                        + f": sin intensidad y sin impacto (nada de carrera) hasta el {DIAS[until.weekday()]} {until.day}. "
+                        "Si al día siguiente sigues notándolas, vuelve a anotarlo en la sesión de ese día.")
     if hard3 >= 2:
         load_cap.append(f"Llevas {hard3} sesiones duras en los últimos 3 días.")
     elif hard_yday:
