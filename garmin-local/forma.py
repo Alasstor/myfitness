@@ -677,6 +677,9 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     # Las señales que salen solo de la carga quitan la intensidad, pero no el entreno: zona 2.
     body_tired = hrv7_low or hrv_low or rhr_high
     load_cap = []
+    # Días seguidos y monotonía, solos, no quitan la intensidad (si no, entrenando a diario nunca
+    # habría series): solo se avisan. Quitan la intensidad si además hay otra señal de carga.
+    load_info = []
 
     # ---- elección (de más a menos restrictivo)
     kind = None
@@ -732,7 +735,7 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     if acwr is not None and acwr > 1.5:
         load_cap.append(f"Has subido la carga muy deprisa (ratio agudo:crónico {_es(acwr, 2)}).")
     if streak >= 6 and not fatigued and not body_tired:
-        load_cap.append(f"Llevas {streak} días seguidos entrenando.")
+        load_info.append(f"Llevas {streak} días seguidos entrenando.")
     if pain:
         dp = date.fromisoformat(pain["day"])
         until = dp + timedelta(days=2)
@@ -745,14 +748,14 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     elif hard_yday:
         load_cap.append(f"{'Hoy has hecho' if trained_today else 'Ayer hiciste'} una sesión dura.")
     if mono is not None and mono > 2 and streak >= 4:
-        load_cap.append(f"Semana muy monótona (monotonía {_es(mono, 2)}) y {streak} días seguidos.")
+        load_info.append(f"Semana muy monótona (monotonía {_es(mono, 2)}) y {streak} días seguidos.")
     elif 5 <= streak < 6:
-        load_cap.append(f"Llevas {streak} días seguidos entrenando.")
+        load_info.append(f"Llevas {streak} días seguidos entrenando.")
     if soft and kind is None:
         kind = "suave"
     for x in soft:
         add("warn", x)
-    for x in load_cap:
+    for x in load_cap + load_info:
         add("warn", x)
 
     ready = ((hrv is not None or rhr is not None) and not hrv_low and not hrv7_low and not rhr_high
