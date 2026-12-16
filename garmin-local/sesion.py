@@ -453,12 +453,12 @@ def analyze_day(day, acts, streams, plan, ctx):
         if "hr_diff" in x:
             d = x["hr_diff"]
             if d >= 10:
-                x["items"].append(("bad", f"Pulso medio {x['hr']} ppm, {d} más de lo normal para ti a esa potencia ({x['hr_expected']})."))
+                x["items"].append(("bad", f"Pulso medio {x['hr']} ppm: {d} más de lo normal para ti a {x['power']} W (sueles ir a {x['hr_expected']} ppm)."))
             elif d <= -10:
-                x["items"].append(("ok", f"Pulso medio {x['hr']} ppm, {-d} menos de lo normal para ti a esa potencia ({x['hr_expected']}): "
+                x["items"].append(("ok", f"Pulso medio {x['hr']} ppm: {-d} menos de lo normal para ti a {x['power']} W (sueles ir a {x['hr_expected']} ppm). "
                                          "buena señal si te sentías bien; si te costaba subir el pulso, puede ser fatiga acumulada."))
             else:
-                x["items"].append(("ok", f"Pulso medio {x['hr']} ppm, el normal para ti a esa potencia ({x['hr_expected']})."))
+                x["items"].append(("ok", f"Pulso medio {x['hr']} ppm: el normal para ti a {x['power']} W (sueles ir a {x['hr_expected']} ppm)."))
         if "ef_diff" in x:
             d = x["ef_diff"]
             lvl = "ok" if d > -5 else "warn"
