@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, urlparse
 import fitvo2
 import forma
 import sesion
+import stats
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -971,7 +972,7 @@ def get_settings():
     cfg = load_config()
     return {"fc_max": cfg.get("fc_max"), "fc_reposo": cfg.get("fc_reposo"), "sexo": cfg.get("sexo", "h"),
             "ftp": cfg.get("ftp"), "zones": cfg.get("zones"), "peso": cfg.get("peso"),
-            "subida_forma": cfg.get("subida_forma", 3)}
+            "subida_forma": cfg.get("subida_forma", 3), "prueba_w": cfg.get("prueba_w")}
 
 
 def fetch_zones():
@@ -1014,6 +1015,7 @@ def save_settings(body):
     num("ftp", 80, 600, "FTP")
     num("peso", 35, 200, "Peso")
     num("subida_forma", 0, 6, "Subida de forma por semana")
+    num("prueba_w", 60, 400, "Potencia de la prueba de referencia")
     if body.get("sexo") in ("h", "m"):
         cfg["sexo"] = body["sexo"]
     save_config(cfg)
@@ -1032,7 +1034,8 @@ def fitness_data():
            con.execute("SELECT count(*), max(updated) FROM activities").fetchone(),
            json.dumps(get_settings()), date.today().isoformat(),
            con.execute("SELECT count(*), max(updated) FROM fitdata").fetchone(),
-           con.execute("SELECT count(*), max(updated) FROM feelings").fetchone())
+           con.execute("SELECT count(*), max(updated) FROM feelings").fetchone(),
+           con.execute("SELECT count(*), max(updated) FROM streams").fetchone())
     if _FIT_CACHE["key"] == key:
         con.close()
         return _FIT_CACHE["val"]
@@ -1179,6 +1182,11 @@ def fitness_data():
                    and a.get("averageHR") and (a.get("duration") or 0) >= 1200 and (a.get("startTimeLocal") or "") >= year_ago]
         prof = {"night_pending": night_pending, "goal_ramp": st.get("subida_forma", 3),
                 "feelings": recent_feelings(acts, 3)}
+        try:
+            tw = test_watts(ftp)
+            prof["test"] = {"watts": tw, "last": last_test_day(tw)}
+        except Exception:
+            log("ERROR", "Prueba de referencia: error al buscar la última", exc=True)
         if len(swim) >= 5:
             q = statistics.quantiles(swim, n=20)
             prof.update(swim_fast=q[3], swim_mid=statistics.median(swim), swim_easy=q[15])
@@ -1272,6 +1280,39 @@ def night_pending_info(day):
     if ms is None or ms >= 4 * 3600 * 1000:
         return None
     return {"minutes": round(ms / 60000)}
+
+
+def test_watts(ftp=None):
+    """Potencia fija de la prueba de referencia. La primera vez sale del 70 % del FTP (redondeado a
+    10 W) y se guarda: tiene que ser siempre la misma para poder comparar. Se cambia en Ajustes."""
+    cfg = load_config()
+    if cfg.get("prueba_w"):
+        return int(cfg["prueba_w"])
+    if not ftp:
+        return None
+    w = int(round(0.7 * ftp / 10) * 10)
+    cfg["prueba_w"] = w
+    save_config(cfg)
+    log("INFO", f"Prueba de referencia: potencia fijada en {w} W (70 % del FTP de {ftp} W)")
+    return w
+
+
+def last_test_day(watts, days=120):
+    """Día de la última prueba de referencia (30 min seguidos a esa potencia en bici) de los últimos 120 días."""
+    if not watts:
+        return None
+    since = (date.today() - timedelta(days=days)).isoformat()
+    con = db()
+    rows = con.execute("""SELECT s.day, s.json, a.json FROM streams s JOIN activities a ON a.id = s.id
+                          WHERE s.status = 'ok' AND s.day >= ? ORDER BY s.day DESC""", (since,)).fetchall()
+    con.close()
+    for day, sj, aj in rows:
+        a = json.loads(aj)
+        if forma.sport_group((a.get("activityType") or {}).get("typeKey")) != "Ciclismo":
+            continue
+        if sesion.find_test(json.loads(sj), watts):
+            return day
+    return None
 
 
 def load_feelings():
@@ -1416,13 +1457,20 @@ def sessions_data():
             by_day.setdefault(d, []).append(a)
     loads = {i: v["v"] for i, v in (f.get("trimps") or {}).items()}
     feelings = load_feelings()
+    con = db()
+    every = [json.loads(j) for (j,) in con.execute("SELECT json FROM activities")]
+    con.close()
+    prior = stats.prior_bests(every)
+    tw = (f.get("plan") or {}).get("ftp") and test_watts((f.get("plan") or {}).get("ftp"))
+    tst = stats.tests(acts, streams, tw) if tw else []
     rows = f.get("rows") or []
     ramp = get_settings().get("subida_forma", 3)
     out = {}
     for d in sorted(by_day, reverse=True):
         try:
             goal = forma.weekly_goal(rows, date.fromisoformat(d), ramp) if ramp else None
-            ctx = {"all_acts": acts, "loads": loads, "goal": goal, "feelings": feelings}
+            ctx = {"all_acts": acts, "loads": loads, "goal": goal, "feelings": feelings,
+                   "prior_best": prior, "test_watts": tw, "tests": tst}
             out[d] = sesion.analyze_day(d, by_day[d], streams, plans.get(d), ctx)
         except Exception as ex:
             log("ERROR", f"Análisis de sesiones: error al analizar el {d}", exc=True)
@@ -1464,11 +1512,40 @@ def evolution(start, end):
     con.close()
     first = min(((a.get("startTimeLocal") or "")[:10] for a in acts if a.get("startTimeLocal")), default=end)
     start = max(start, first)
-    ftp = (f.get("plan") or {}).get("ftp")
-    ref = int(round(0.7 * ftp / 10) * 10) if ftp else 140      # potencia de referencia: ~70 % del FTP
+    ref = test_watts((f.get("plan") or {}).get("ftp")) or 140    # la misma potencia que la prueba de referencia
     days = sessions_data()["days"]
     rows = sesion.evolution(acts, days, start, end, ref)
     return {"rows": rows, "ref_watts": ref, "summary": sesion.evolution_summary(rows, ref)}
+
+
+_STATS_CACHE = {"key": None, "val": None}
+
+
+def stats_data():
+    """Curva de potencia, tu mejor versión, pruebas de referencia, año contra año y récords."""
+    f = fitness_data()
+    sd = sessions_data()
+    key = (id(f), id(sd))
+    if _STATS_CACHE["key"] == key:
+        return _STATS_CACHE["val"]
+    con = db()
+    acts = [json.loads(j) for (j,) in con.execute("SELECT json FROM activities ORDER BY day")]
+    streams = {i: json.loads(j) for i, j in con.execute("SELECT id, json FROM streams WHERE status='ok'")}
+    con.close()
+    today = date.today()
+    rows = f.get("rows") or []
+    ftp = (f.get("plan") or {}).get("ftp")
+    tw = test_watts(ftp) or 140
+    first = min((a.get("startTimeLocal") or "")[:10] for a in acts) if acts else today.isoformat()
+    curve = stats.power_curve(acts, today)
+    evo = sesion.evolution(acts, sd["days"], first, today.isoformat(), tw)
+    val = {"curve": curve, "ftp": ftp, "test_watts": tw,
+           "best": stats.best_version(evo, rows, tw),
+           "tests": stats.tests([a for a in acts if (a.get("activityId") in streams)], streams, tw),
+           "years": stats.year_compare(acts, rows, today),
+           "records": stats.records(acts, rows, curve, today)}
+    _STATS_CACHE.update(key=key, val=val)
+    return val
 
 
 def night_status(rows, pending):
@@ -1624,6 +1701,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(activities(start, end))
             elif u.path == "/api/sessions":
                 self.send_json(sessions_list())
+            elif u.path == "/api/stats":
+                self.send_json(stats_data())
             elif u.path == "/api/week":
                 self.send_json(week_data(q.get("day", "")))
             elif u.path == "/api/evolution":

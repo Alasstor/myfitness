@@ -282,6 +282,42 @@ def done_kind(a):
     return "aerobico"
 
 
+TEST_MIN = 30            # prueba de referencia: minutos seguidos a su potencia
+TEST_MEAN_TOL = 0.03     # la media del bloque, a ±3 % de la potencia de la prueba
+TEST_BIN_TOL = 0.08      # y el 85 % de los tramos de 10 s, a ±8 %
+
+
+def find_test(s, watts):
+    """Busca en una sesión de bici (serie de 10 s) 30 min seguidos a la potencia de la prueba: media
+    a ±3 % y el 85 % de los tramos de 10 s a ±8 %. Devuelve el resultado o None.
+    Resultado: pulso medio de los minutos 10–30 del bloque (el pulso ya estabilizado), desacople
+    del bloque (sesion.decoupling sobre sus dos mitades) y potencia media."""
+    p, hr = (s or {}).get("power"), (s or {}).get("hr")
+    if not p or not hr or not watts:
+        return None
+    n = TEST_MIN * 60 // BIN
+    for start in range(0, len(p) - n + 1, 6):
+        win = p[start:start + n]
+        if any(v is None for v in win):
+            continue
+        m = sum(win) / n
+        if abs(m - watts) / watts > TEST_MEAN_TOL:
+            continue
+        if sum(1 for v in win if abs(v - watts) / watts <= TEST_BIN_TOL) < 0.85 * n:
+            continue
+        hrs = [hr[i] for i in range(start + 60, start + n) if hr[i]]
+        if len(hrs) < 90:
+            return None
+        h1 = [(p[i], hr[i]) for i in range(start, start + n // 2) if hr[i]]
+        h2 = [(p[i], hr[i]) for i in range(start + n // 2, start + n) if hr[i]]
+        ef1 = sum(x for x, _ in h1) / sum(y for _, y in h1)
+        ef2 = sum(x for x, _ in h2) / sum(y for _, y in h2)
+        return {"power": round(m), "hr": round(sum(hrs) / len(hrs)),
+                "decoupling": round((ef1 - ef2) / ef1 * 100, 1), "start_min": start * BIN // 60}
+    return None
+
+
+
 # ---------------------------------------------------------------- valoración de un día
 
 def analyze_day(day, acts, streams, plan, ctx):
@@ -366,7 +402,25 @@ def analyze_day(day, acts, streams, plan, ctx):
                     m = sum(prev) / len(prev)
                     x["ef_mean"] = round(m, 2)
                     x["ef_diff"] = round((ef - m) / m * 100, 1)
-            # mejores potencias de los 90 días anteriores
+            # récords personales (todo el histórico) y mejores potencias de los 90 días anteriores
+            prior = (ctx.get("prior_best") or {}).get(a.get("activityId")) or {}
+            recs = []
+            for secs, label in ((5, "5 s"), (60, "1 min"), (300, "5 min"), (1200, "20 min"), (3600, "60 min")):
+                v = a.get(f"maxAvgPower_{secs}")
+                if v and secs in prior and v > prior[secs][0]:
+                    pd_ = date.fromisoformat(prior[secs][1])
+                    recs.append(f"{label}: {round(v)} W (antes {round(prior[secs][0])} W, {forma.MESES[pd_.month - 1]} de {pd_.year})")
+            if recs:
+                x["records"] = recs
+            # prueba de referencia: 30 min seguidos a su potencia
+            if s and ctx.get("test_watts"):
+                tr = find_test(s, ctx["test_watts"])
+                if tr:
+                    prev = [t for t in ctx.get("tests") or [] if t["day"] < day]
+                    if prev:
+                        tr["hr_change"] = tr["hr"] - prev[-1]["hr"]
+                        tr["prev_day"] = prev[-1]["day"]
+                    x["test"] = tr
             best = []
             for secs, label in ((5, "5 s"), (60, "1 min"), (300, "5 min"), (1200, "20 min"), (3600, "60 min")):
                 v = a.get(f"maxAvgPower_{secs}")
@@ -375,7 +429,7 @@ def analyze_day(day, acts, streams, plan, ctx):
                 since = (day_d - timedelta(days=90)).isoformat()
                 prev = [b.get(f"maxAvgPower_{secs}") for b in ctx["all_acts"]
                         if since <= (b.get("startTimeLocal") or "")[:10] < day and b.get(f"maxAvgPower_{secs}")]
-                if prev and v > max(prev):
+                if prev and v > max(prev) and not any(r.startswith(label + ":") for r in x.get("records", [])):
                     best.append(f"{label}: {round(v)} W")
             if best:
                 x["bests"] = best
@@ -464,6 +518,22 @@ def analyze_day(day, acts, streams, plan, ctx):
             lvl = "ok" if d > -5 else "warn"
             how = "más que" if d >= 3 else "menos que" if d <= -5 else "en línea con"
             x["items"].append((lvl, f"Eficiencia de {_es(x['ef'], 2)} W por latido, {how} tu media de zona 2 de 90 días ({_es(x['ef_mean'], 2)}; {'+' if d > 0 else ''}{_es(d, 1)} %)."))
+        if x.get("records"):
+            x["items"].append(("ok", "¡Récord personal! " + "; ".join(x["records"]) + "."))
+        if x.get("test"):
+            tr = x["test"]
+            ch = ""
+            if "hr_change" in tr:
+                pd_ = date.fromisoformat(tr["prev_day"])
+                c_ = tr["hr_change"]
+                ch = (f"{abs(c_)} ppm {'menos' if c_ < 0 else 'más'} que en la anterior ({pd_.day} de {forma.MESES[pd_.month - 1]})"
+                      if c_ else f"el mismo pulso que en la anterior ({pd_.day} de {forma.MESES[pd_.month - 1]})")
+                ch += ": " + ("vas mejor." if c_ <= -2 else "vas algo peor." if c_ >= 2 else "estable.")
+            else:
+                ch = "es tu primera prueba, la referencia para las siguientes."
+            x["items"].append(("ok" if tr.get("hr_change", 0) < 2 else "warn",
+                               f"Prueba de referencia a {tr['power']} W: pulso medio de {tr['hr']} ppm (minutos 10–30) y "
+                               f"desacople del {_es(tr['decoupling'], 1)} %; {ch}"))
         if x.get("bests"):
             x["items"].append(("ok", "Mejor potencia de los últimos 90 días en " + ", ".join(x["bests"]) + "."))
         if "pace_diff" in x:

@@ -861,6 +861,25 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         run_block = "anotaste molestias hace poco: mejor sin impacto"
     sports = sport_versions(kind, z, ftp, prof or {}, run_block)
     apply_goal(sports, kind, goal)
+    # Prueba de referencia: en un día de zona 2, si la última fue hace 14 días o más (o nunca)
+    tst = (prof or {}).get("test") or {}
+    tw, tlast = tst.get("watts"), tst.get("last")
+    is_test = bool(kind == "aerobico" and tw and ftp
+                   and (not tlast or (target - date.fromisoformat(tlast)).days >= 14))
+    if is_test:
+        for v in sports:
+            if v["sport"] == "Rodillo":
+                v.update(minutes=[45, 45], minutes_range=None, power=[tw, tw], hr=None, hr_label=None,
+                         note="Prueba de referencia: el pulso no es un objetivo, es lo que se mide.",
+                         steps=[f"10 min de calentamiento, subiendo poco a poco hasta {tw} W.",
+                                f"30 min a {tw} W fijos (modo ERG si tu rodillo lo tiene), sin cambiar de postura ni de cadencia más de lo necesario.",
+                                "5 min suaves.",
+                                "Mismas condiciones que las otras veces: ventilador, hora parecida y sin intensidad el día anterior."])
+        dl = date.fromisoformat(tlast) if tlast else None
+        add("ok", f"Toca tu prueba de referencia ({'la primera' if not dl else f'la última fue el {DIAS[dl.weekday()]} {dl.day} de {MESES[dl.month - 1]}'}): "
+                  f"30 min a {tw} W fijos para medir tu forma en condiciones idénticas. Si hoy haces otro deporte, te la vuelve a proponer otro día.")
+        P = dict(P, title="Prueba de referencia",
+                 summary=f"Zona 2 con 30 min fijos a {tw} W en rodillo: la medición más limpia de tu forma.")
     if goal and kind in ("aerobico", "larga"):
         add("ok", {"detras": "Vas por detrás de tu objetivo de la semana: hoy, la duración larga.",
                    "en_camino": "Vas en camino con tu objetivo de la semana.",
@@ -870,7 +889,7 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     return {
         "day": target.isoformat(),
         "label": ("Hoy" if not trained_today else "Mañana") + f", {DIAS[target.weekday()]} {target.day} de {MESES[target.month - 1]}",
-        "trained_today": trained_today, "kind": kind, **P, "sports": sports,
+        "trained_today": trained_today, "kind": kind, **P, "sports": sports, "is_test": is_test,
         "why": why, "rest_if": rest_if, "ftp": ftp, "zones_source": z.get("source"),
         "bike_hr": (prof or {}).get("bike_hr"), "bike_check": (prof or {}).get("bike_check"),
         "goal": goal,

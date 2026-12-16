@@ -196,6 +196,29 @@ input[type=checkbox]{accent-color:var(--accent)}
 .chart-wrap svg{display:block;width:100%;height:320px}
 .multi{display:block;width:100%;height:280px}
 .multi.evo{height:200px}
+.best-big{display:flex;align-items:baseline;gap:14px;margin:8px 0 6px;flex-wrap:wrap}
+.best-big b{font-size:54px;font-weight:800;font-stretch:70%;line-height:1}
+.best-big span{font-size:15px;color:var(--muted);max-width:620px}
+.best-list{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+.best-row{display:grid;grid-template-columns:minmax(150px,1.2fr) 2fr auto;gap:4px 14px;align-items:center}
+.best-row .bar{height:10px;border-radius:5px;background:var(--surface-2);overflow:hidden}
+.best-row .bar i{display:block;height:100%;background:var(--accent);border-radius:5px}
+.best-row .t{font-size:13px;color:var(--muted);grid-column:1/-1}
+.best-row b{font-size:15px}
+.mini-list{display:flex;flex-direction:column;margin-top:12px}
+.mini-row{display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,1fr));gap:6px 12px;padding:8px 2px;border-top:1px solid var(--line);font-size:14px;align-items:baseline}
+.mini-row.head{font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.mini-row .ok{color:var(--ok)}.mini-row .warn{color:var(--warn)}
+.curve{display:block;width:100%;height:260px;margin-top:8px}
+.curve text{font-size:11px;fill:var(--muted)}
+.rec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:12px}
+.rec{padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.rec .c{font-size:12px;color:var(--muted);text-transform:uppercase;font-weight:700;letter-spacing:.03em}
+.rec b{display:block;font-size:22px;font-stretch:80%;margin:2px 0}
+.rec .d{font-size:13px;color:var(--muted)}
+.rec.new{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.rec.new .c::after{content:" · ¡nuevo!";color:var(--accent)}
+@media (max-width:760px){.best-row{grid-template-columns:1fr auto}.best-row .bar{grid-column:1/-1;grid-row:2}.best-big b{font-size:44px}}
 .evo-h{font-size:17px;font-weight:700;margin:22px 0 2px}
 .evo-verdict{font-size:16px;margin:10px 0 4px;padding:10px 14px;border-radius:10px;background:var(--surface-2)}
 .evo-verdict.ok{background:var(--ok-soft)}.evo-verdict.warn{background:var(--warn-soft)}
@@ -555,6 +578,50 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
             <div class="legend" id="pmcLegend"></div>
           </section>
 
+          <section class="card wide" id="bestCard" hidden>
+            <h2>Tú contra tu mejor versión</h2>
+            <p class="sub">Cómo estás ahora frente a tu mejor marca histórica en las señales de forma aeróbica.</p>
+            <div class="best-big"><b id="bestPct">–</b><span id="bestLead"></span></div>
+            <div class="best-list" id="bestList"></div>
+          </section>
+
+          <section class="card wide" id="testCard" hidden>
+            <h2>Prueba de referencia</h2>
+            <p class="sub" id="testSub"></p>
+            <div class="chart-wrap"><svg class="multi evo" id="testChart" role="img" aria-label="Pulso en cada prueba de referencia"></svg><div class="tip" hidden></div></div>
+            <div class="legend" id="testLegend"></div>
+            <div class="mini-list" id="testList"></div>
+          </section>
+
+          <section class="card wide" id="curveCard" hidden>
+            <h2>Curva de potencia</h2>
+            <p class="sub">Tu mejor potencia media para cada duración. Donde la línea de los últimos 90 días se acerca a la de tu mejor marca, estás cerca de tu mejor nivel en ese tipo de esfuerzo.</p>
+            <p class="note" id="curveFtp"></p>
+            <svg class="curve" id="curveChart" role="img" aria-label="Curva de potencia"></svg>
+            <div class="legend" id="curveLegend"></div>
+            <div class="mini-list curve-list" id="curveList"></div>
+          </section>
+
+          <section class="card wide" id="yearCard" hidden>
+            <div class="chart-head">
+              <div style="min-width:0">
+                <h2>Año contra año</h2>
+                <p class="sub" id="yearLead"></p>
+              </div>
+              <div class="seg wrap" id="yearSeg" aria-label="Qué acumular">
+                <button data-k="h" aria-pressed="true">Horas</button><button data-k="km">Km</button><button data-k="c">Carga</button>
+              </div>
+            </div>
+            <div class="chart-wrap"><svg class="multi" id="yearChart" role="img" aria-label="Acumulado por año"></svg><div class="tip" hidden></div></div>
+            <div class="legend" id="yearLegend"></div>
+          </section>
+
+          <section class="card wide" id="recCard" hidden>
+            <h2>Récords personales</h2>
+            <p class="sub">De todo tu histórico. Los de los últimos 30 días salen marcados.</p>
+            <div class="rec-grid" id="recList"></div>
+          </section>
+
           <section class="card wide" id="evoCard">
             <div class="chart-head">
               <div style="min-width:0">
@@ -638,6 +705,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
               <dd>Tus zonas de pulso de Garmin son generales y salen sobre todo de correr; en bici el pulso va más bajo al mismo esfuerzo. Por eso, en rodillo y bici el pulso objetivo sale de tus sesiones de bici de las últimas 6 semanas (hasta 90 días si hay pocas): regresión lineal ponderada <code>pulso = a + b × vatios</code> con la FC media y la potencia media de cada sesión de 20 min o más (las dos cuentan igual los ratos sin pedalear). Cada sesión pesa sus minutos × <code>0,5^(días / 21)</code>, así que las recientes cuentan más. Se descartan las que quedan a más de 15 ppm de la recta (sensor que falla) y se limita la pendiente a 0,15–0,8 ppm/W. Hacen falta 3 sesiones; si todas van a potencias parecidas (menos de 20 W de diferencia), se usa una pendiente típica de 0,4 ppm/W que pasa por tu media. Después, a los vatios del entreno se les aplica la recta. Si no hay datos, se usan tus zonas de Garmin, pero solo como máximo. En las series cortas el pulso tarda en subir: manda la potencia.</dd>
               <dt>Análisis de cada sesión</dt>
               <dd>Del archivo .FIT de cada actividad del último año se guarda el pulso, la potencia y la velocidad en medias de 10 s de tiempo en movimiento (las pausas de más de 15 s no cuentan); se leen solos al descargar, hasta 150 por vez. Cada día se compara con el entreno que la app te proponía (el último que se calculó antes de entrenar; se guarda desde diciembre de 2026). <b>Rango del entreno</b>: % del tiempo de la parte central (sin los 10 primeros minutos ni los 5 últimos) con la potencia (bici) o el pulso (resto) dentro del rango; los ratos a 0 W no cuentan. <b>Desacople aeróbico</b> (Friel): en sesiones constantes de 40 min o más (variación por minutos por debajo del 15 %), <code>EF = vatios (o km/h) / pulso</code> en cada mitad de la parte central y <code>desacople = (EF1 − EF2) / EF1</code>; menos del 5 % = buena base aeróbica, 5–8 % = el pulso se fue subiendo, más del 8 % = se disparó. <b>Deriva de pulso</b> (elíptica, cinta, cardio: no miden potencia ni velocidad): cuánto sube el pulso medio de la segunda mitad frente a la primera, con los mismos umbrales; solo vale si mantuviste el mismo esfuerzo. En lo que no es bici también se da el tiempo por zonas de pulso de Garmin. <b>Eficiencia</b>: potencia normalizada / FC media en bici, comparada con tus sesiones de zona 2 (IF 0,55–0,80, 30 min o más) de los 90 días anteriores. <b>Tipo de sesión hecha</b>: con potencia, por el IF (0,88 o más = calidad, 0,80–0,88 = tempo, menos de 0,60 = suave, el resto zona 2); sin potencia, por el efecto anaeróbico (2 o más) y el tiempo en zonas 4–5 (15 % o más = calidad), zona 3 (40 % o más = tempo) o zona 1 (70 % o más = suave). <b>Más intensa de lo previsto</b> si tocaba zona 2 o suave y fue de tempo. <b>Veredicto</b>: más dura de lo previsto si tocaba zona 2 o suave y fue de calidad; más corta si duró menos del 80 % del mínimo; por encima del rango si pasó el 30 % del tiempo por encima. En natación: ritmo por 100 m, SWOLF y brazadas por largo frente a tu mediana de 90 días.</dd>
+              <dt>Comparaciones contigo mismo</dt>
+              <dd><b>Curva de potencia</b>: tu mejor potencia media para cada duración (de los resúmenes de Garmin de cada salida en bici) en los últimos 90 días, el último año y todo el histórico. FTP estimado: el mayor de 95 % de tu mejor 20 min y tu mejor 60 min de los últimos 90 días. <b>Tu mejor versión</b>: ahora frente a tu mejor marca histórica en eficiencia de zona 2 (la mediana de 6 semanas más alta), pulso a la potencia de la prueba (el más bajo) y VO2máx de bici de Garmin (el más alto); % = ahora / mejor (en el pulso, mejor / ahora) y la cifra grande es la media. <b>Prueba de referencia</b>: 30 min fijos a una potencia que no cambia (la primera vez, el 70 % del FTP redondeado a 10 W; se cambia en Ajustes). La app la propone en un día de zona 2 si la última fue hace 14 días o más. Cuenta cualquier salida en bici con 30 min seguidos con la potencia media a ±3 % y el 85 % de los tramos de 10 s a ±8 %. Se mide el pulso medio de los minutos 10–30 del bloque (ya estabilizado) y su desacople. <b>Año contra año</b>: horas, km (todo menos caminar) y carga acumulados desde el 1 de enero de cada año. <b>Récords personales</b>: de todo el histórico; en el análisis de cada sesión se avisa si bates tu mejor potencia de 5 s, 1, 5, 20 o 60 min.</dd>
               <dt>Cómo te sentiste</dt>
               <dd>Tras cada actividad puedes anotar el esfuerzo percibido (1–10), si notaste molestias y una nota. Cuenta como una señal del cuerpo: si una sesión de zona 2 o suave te costó un 8 o más, al día siguiente toca rodaje suave; si anotas molestias, durante 2 días el entreno va sin intensidad y sin impacto (nada de carrera; en cinta, caminando). En el análisis, un 7 o más en zona 2 o suave se marca como posible fatiga.</dd>
               <dt>La semana y los avisos</dt>
@@ -715,6 +784,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       <label class="note" for="setRest">FC reposo</label><input type="text" inputmode="numeric" id="setRest" style="width:80px;flex:none" placeholder="auto">
       <label class="note" for="setFtp">FTP</label><input type="text" inputmode="numeric" id="setFtp" style="width:80px;flex:none" placeholder="auto">
       <label class="note" for="setGoal" title="Puntos de forma física que intenta subir cada semana. 0 = sin objetivo.">Subir forma/sem.</label><input type="text" inputmode="numeric" id="setGoal" style="width:60px;flex:none" placeholder="3">
+      <label class="note" for="setTest" title="Potencia fija de la prueba de referencia. Cambiarla rompe la comparación con las anteriores.">Prueba (W)</label><input type="text" inputmode="numeric" id="setTest" style="width:70px;flex:none" placeholder="auto">
       <select id="setSex" aria-label="Sexo"><option value="h">Hombre</option><option value="m">Mujer</option></select>
       <button class="btn small primary" id="btnSaveSettings">Guardar</button>
     </div>
@@ -834,6 +904,7 @@ async function loadData(){
     maybeAutoSync();
     loadPmc();
     loadEvo();
+    loadStats();
     loadVo2();
     renderTiles(); buildSelect(); renderActs(acts);
     if (!S.sel || !validSel(S.sel)) S.sel = ov.presets.length ? 'p:' + ov.presets[0].id : (ov.fields[0] ? 'f:' + ov.fields[0] : null);
@@ -990,7 +1061,7 @@ const KIND = {descanso:['Descanso',''], recuperacion:['Recuperación','warn'], s
 function rangeText(r, unit){
   if (!r) return null;
   const [a, b] = r;
-  if (a != null && b != null) return `${nf(a)}–${nf(b)} ${unit}`;
+  if (a != null && b != null) return a === b ? `${nf(a)} ${unit}` : `${nf(a)}–${nf(b)} ${unit}`;
   if (b != null) return `hasta ${nf(b)} ${unit}`;
   if (a != null) return `desde ${nf(a)} ${unit}`;
   return null;
@@ -1160,6 +1231,110 @@ document.querySelectorAll('#pmcSeg button').forEach(b => b.onclick = () => {
   loadPmc();
 });
 try { S.pmcRange = localStorage.getItem('pmcRange') || '3'; } catch(e){ S.pmcRange = '3'; }
+
+// ---------- comparaciones contigo mismo (Tendencias)
+async function loadStats(){
+  if (!S.fit || !S.fit.rows.length) return;
+  try { S.stats = await api('/api/stats'); } catch(e){ return; }
+  const st = S.stats;
+  // tu mejor versión
+  const b = st.best;
+  $('#bestCard').hidden = !b;
+  if (b){
+    $('#bestPct').textContent = nf(b.pct) + ' %';
+    const worst = b.items.slice().sort((x, y) => x.pct - y.pct)[0];
+    $('#bestLead').textContent = `de tu mejor versión, de media en ${b.items.length} señales. Donde más margen tienes: ${worst.label} (${nf(worst.pct)} %).`;
+    $('#bestList').innerHTML = b.items.map(i => `<div class="best-row"><span>${esc(i.label)}</span>
+      <span class="bar"><i style="width:${Math.min(100, i.pct)}%"></i></span><b>${nf(i.pct)} %</b>
+      <span class="t">Ahora ${nf(i.now, i.dec)} ${esc(i.unit)} · tu mejor marca, ${nf(i.best, i.dec)} ${esc(i.unit)} en ${esc(i.best_when)}${i.lower ? ' (aquí, cuanto más bajo, mejor)' : ''}</span></div>`).join('');
+  }
+  // prueba de referencia
+  const T = st.tests || [], tw = st.test_watts;
+  $('#testCard').hidden = !tw;
+  if (tw){
+    const last = T[T.length - 1];
+    const next = last ? addDays(last.day, 14) : null;
+    $('#testSub').textContent = `30 min fijos a ${tw} W en el rodillo, siempre igual: la comparación más limpia de tu forma. Cuenta cualquier rodillo con 30 min seguidos a ${tw} W (±3 %), la proponga la app o no. ` +
+      (last ? (next > S.status.today ? `La próxima te la propondrá a partir del ${dayLong(next)}, en un día de zona 2.` : 'Toca una: te la propondrá en tu próximo día de zona 2.') : 'Aún no tienes ninguna: te la propondrá en tu próximo día de zona 2.') +
+      ' La potencia se cambia en Ajustes (cambiarla rompe la comparación con las anteriores).';
+    if (T.length){
+      const first = addDays(T[0].day, -7), rows = [];
+      const byDay = Object.fromEntries(T.map(t => [t.day, t]));
+      for (let d = first; d <= S.status.today; d = addDays(d, 1)) rows.push({day: d, thr: byDay[d] ? byDay[d].hr : null, tdc: byDay[d] ? byDay[d].decoupling : null});
+      S.testRows = rows;
+    } else S.testRows = null;
+    $('#testList').innerHTML = T.length ? `<div class="mini-row head" style="--cols:5"><span>Fecha</span><span>Potencia</span><span>Pulso (min 10–30)</span><span>Cambio</span><span>Desacople</span></div>` +
+      T.slice().reverse().map(t => `<div class="mini-row" style="--cols:5"><span>${esc(fdate(t.day))}</span><span>${nf(t.power)} W</span><span><b>${nf(t.hr)} ppm</b></span>
+        <span class="${t.hr_change == null ? '' : t.hr_change <= -2 ? 'ok' : t.hr_change >= 2 ? 'warn' : ''}">${t.hr_change == null ? '—' : (t.hr_change > 0 ? '+' : '') + nf(t.hr_change) + ' ppm'}</span><span>${nf(t.decoupling, 1)} %</span></div>`).join('')
+      : '<p class="note">Cuando hagas la primera, aquí verás su pulso y cómo cambia de una prueba a otra.</p>';
+  }
+  // curva de potencia
+  const c = st.curve;
+  $('#curveCard').hidden = !c || !c.points.length;
+  if (c && c.points.length){
+    $('#curveFtp').textContent = c.ftp_est ? `FTP estimado con tus esfuerzos de los últimos 90 días: ${nf(c.ftp_est)} W (el mayor de 95 % de tu mejor 20 min y tu mejor 60 min)${st.ftp ? `; la app usa ${nf(st.ftp)} W` : ''}.` : '';
+    $('#curveList').innerHTML = `<div class="mini-row head" style="--cols:4"><span>Duración</span><span>90 días</span><span>Último año</span><span>Mejor marca</span></div>` +
+      c.points.map(x => `<div class="mini-row" style="--cols:4"><span>${esc(x.label)}</span><span><b>${x.d90 != null ? nf(x.d90) + ' W' : '—'}</b></span><span>${x.d365 != null ? nf(x.d365) + ' W' : '—'}</span><span>${nf(x.all)} W <span class="note">${esc(fdate(x.all_day))}</span></span></div>`).join('');
+  }
+  // año contra año
+  const y = st.years;
+  $('#yearCard').hidden = !y || !y.years.length;
+  // récords
+  const R = st.records || [];
+  $('#recCard').hidden = !R.length;
+  $('#recList').innerHTML = R.map(r => `<div class="rec ${r.new ? 'new' : ''}"><span class="c">${esc(r.cat)}</span><b>${esc(r.text)}</b><span class="d">${esc(r.name)} · ${esc(fdate(r.day))}</span></div>`).join('');
+  drawStats();
+}
+function drawCurve(){
+  const c = S.stats && S.stats.curve, svg = $('#curveChart');
+  if (!c || !c.points.length || svg.clientWidth === 0) return;
+  const W = svg.clientWidth, H = svg.clientHeight, L = 44, R = 10, T = 10, B = 26;
+  const pts = c.points, xs = pts.map(p => Math.log(p.secs)), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const vals = pts.flatMap(p => [p.d90, p.d365, p.all]).filter(v => v != null);
+  const ymax = Math.max(...vals) * 1.05, ymin = Math.max(0, Math.min(...vals) * 0.85);
+  const X = s => L + (Math.log(s) - x0) / (x1 - x0) * (W - L - R), Y = v => T + (1 - (v - ymin) / (ymax - ymin)) * (H - T - B);
+  let g = '';
+  const step = ymax - ymin > 600 ? 200 : ymax - ymin > 250 ? 100 : 50;
+  for (let v = Math.ceil(ymin / step) * step; v <= ymax; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  pts.forEach(p => g += `<text x="${X(p.secs)}" y="${H - 8}" text-anchor="middle">${p.label}</text>`);
+  const line = (k, color, w, dash) => {
+    const ps = pts.filter(p => p[k] != null);
+    if (!ps.length) return '';
+    return `<path d="${ps.map((p, i) => (i ? 'L' : 'M') + X(p.secs).toFixed(1) + ',' + Y(p[k]).toFixed(1)).join('')}" fill="none" stroke="${color}" stroke-width="${w}" ${dash ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round"/>` +
+      ps.map(p => `<circle cx="${X(p.secs).toFixed(1)}" cy="${Y(p[k]).toFixed(1)}" r="3.5" fill="${color}"><title>${p.label}: ${p[k]} W</title></circle>`).join('');
+  };
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = g + line('all', 'var(--c5)', 2, true) + line('d365', 'var(--trend)', 2) + line('d90', 'var(--accent)', 3);
+  $('#curveLegend').innerHTML = [['var(--accent)', 'Últimos 90 días'], ['var(--trend)', 'Último año'], ['var(--c5)', 'Mejor marca']].map(([c_, t]) => `<span><i style="background:${c_}"></i>${t}</span>`).join('');
+}
+function drawStats(){
+  if (!S.stats || $('#curveCard').offsetParent === null) return;
+  drawCurve();
+  if (S.testRows) drawMulti($('#testChart'), S.testRows, [
+    {key:'thr', type:'dots', label:`Pulso medio a ${S.stats.test_watts} W (min 10–30)`, color:'var(--bad)'},
+  ], {legend:'#testLegend', dec:0, unit:'ppm', empty:'Aún no hay pruebas'});
+  else { $('#testChart').innerHTML = ''; $('#testLegend').innerHTML = ''; }
+  const y = S.stats.years;
+  if (y && y.years.length){
+    const k = S.yearKey || 'h', unit = {h:'h', km:'km', c:''}[k], cur = S.status.today.slice(0, 4);
+    const palette = ['var(--c5)', 'var(--c4)', 'var(--c3)', 'var(--muted)', 'var(--trend)', 'var(--accent)'];
+    const ys = y.years.slice(-6);
+    const defs = ys.map((yr, i) => ({key: k + yr, type:'line', label: String(yr), color: String(yr) === cur ? 'var(--accent)' : i === ys.length - 2 ? 'var(--trend)' : palette[i % 4], width: String(yr) === cur ? 3 : 1.6}));
+    drawMulti($('#yearChart'), y.rows, defs, {legend:'#yearLegend', dec: k === 'h' ? 1 : 0, unit});
+    const now = y.now || {}, mine = now[k + cur];
+    const others = ys.filter(yr => String(yr) !== cur).map(yr => [yr, now[k + yr]]).filter(x => x[1] != null);
+    const prev = others[others.length - 1], better = others.filter(x => x[1] > mine).length;
+    const fmt = v => nf(v, k === 'h' ? 1 : 0) + (unit ? ' ' + unit : '');
+    $('#yearLead').textContent = mine == null ? '' : `A ${dayLong(S.status.today).replace(/^\S+ /, '')}, ${cur} lleva ${fmt(mine)}` +
+      (prev ? `; ${prev[0]} llevaba ${fmt(prev[1])} (${mine >= prev[1] ? '+' : '−'}${fmt(Math.abs(mine - prev[1]))}).` : '.') +
+      (others.length ? ` Es tu ${better + 1}.º mejor año de ${others.length + 1} a estas alturas.` : '');
+  }
+}
+document.querySelectorAll('#yearSeg button').forEach(b => b.onclick = () => {
+  S.yearKey = b.dataset.k;
+  document.querySelectorAll('#yearSeg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  drawStats();
+});
 
 // ¿Sube la forma de verdad? (eficiencia, pulso a potencia fija, desacople)
 async function loadEvo(){
@@ -1680,13 +1855,13 @@ $('#btnDeleteKey').onclick = async () => {
 };
 $('#btnSettings').onclick = () => {
   const s = S.status.settings || {};
-  $('#setMax').value = s.fc_max ?? ''; $('#setRest').value = s.fc_reposo ?? ''; $('#setFtp').value = s.ftp ?? ''; $('#setGoal').value = s.subida_forma ?? ''; $('#setSex').value = s.sexo || 'h';
+  $('#setMax').value = s.fc_max ?? ''; $('#setRest').value = s.fc_reposo ?? ''; $('#setFtp').value = s.ftp ?? ''; $('#setGoal').value = s.subida_forma ?? ''; $('#setTest').value = s.prueba_w ?? ''; $('#setSex').value = s.sexo || 'h';
   $('#setErr').hidden = true; $('#settings').showModal();
 };
 $('#btnSaveSettings').onclick = async () => {
   $('#setErr').hidden = true;
   try {
-    await api('/api/settings', {method:'POST', body:{fc_max: $('#setMax').value.trim().replace(',', '.'), fc_reposo: $('#setRest').value.trim().replace(',', '.'), ftp: $('#setFtp').value.trim().replace(',', '.'), subida_forma: $('#setGoal').value.trim().replace(',', '.'), sexo: $('#setSex').value}});
+    await api('/api/settings', {method:'POST', body:{fc_max: $('#setMax').value.trim().replace(',', '.'), fc_reposo: $('#setRest').value.trim().replace(',', '.'), ftp: $('#setFtp').value.trim().replace(',', '.'), subida_forma: $('#setGoal').value.trim().replace(',', '.'), prueba_w: $('#setTest').value.trim(), sexo: $('#setSex').value}});
     await loadStatus(); $('#settings').close(); toast('Ajustes guardados. Recalculado.'); loadData();
   } catch(e){ $('#setErr').textContent = e.message; $('#setErr').hidden = false; }
 };
@@ -1770,7 +1945,7 @@ $('#btnRaw').onclick = async () => {
   try { const r = await api(`/api/raw?dataset=${ds}&day=${day}`); $('#rawOut').textContent = r ? JSON.stringify(r, null, 2) : `No hay datos de «${S.status.labels[ds] || ds}» ese día.`; }
   catch(e){ $('#rawOut').textContent = e.message; }
 };
-new ResizeObserver(() => { drawChart(); drawFitnessCharts(); drawEvo(); }).observe($('#chartWrap'));
+new ResizeObserver(() => { drawChart(); drawFitnessCharts(); drawEvo(); drawStats(); }).observe($('#chartWrap'));
 
 // ---------- secciones (Hoy, Tendencias, Datos, Actividades)
 const VIEWS = ['hoy', 'tendencias', 'datos', 'actividades', 'sesiones'];
@@ -1779,7 +1954,7 @@ function setView(v, scroll){
   document.body.dataset.view = v;
   document.querySelectorAll('#tabs [data-view]').forEach(b => b.setAttribute('aria-current', b.dataset.view === v ? 'page' : 'false'));
   try { localStorage.setItem('view', v); } catch(e){}
-  requestAnimationFrame(() => { drawChart(); drawFitnessCharts(); drawEvo(); });
+  requestAnimationFrame(() => { drawChart(); drawFitnessCharts(); drawEvo(); drawStats(); });
   if (scroll) window.scrollTo(0, 0);
   if (v === 'sesiones') loadSessions();
 }
