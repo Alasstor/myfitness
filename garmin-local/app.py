@@ -320,7 +320,12 @@ def _open(req, timeout):
         except Exception:
             pass
         detail = body[:300].decode("utf-8", "replace").strip()
+        if detail.lstrip().startswith("<"):          # página de error en HTML: no aporta nada
+            detail = ""
         path = urlparse(req.full_url).path
+        if e.code in (500, 502, 503, 504):
+            raise ApiError(f"Los servidores de Garmin no responden ahora mismo (error {e.code} en {path}). "
+                           "Es un fallo de Garmin, no de tu clave ni de la app: vuelve a intentarlo en un rato.", e.code)
         raise ApiError(f"Garmin respondió {e.code} en {path}" + (f": {detail}" if detail else ""), e.code)
     except urllib.error.URLError as e:
         raise ApiError(f"No se pudo conectar con Garmin ({e.reason}). Revisa tu conexión a internet.", 0)
@@ -356,16 +361,21 @@ class Garmin:
                 ({"Accept": "text/plain", "Content-Length": "0"}, None),
             ]
             body, last_err = None, None
-            for extra, payload in variants:
-                headers = {"Authorization": "ApiKey " + key, "User-Agent": UA, **extra}
-                req = urllib.request.Request(BASE + TOKEN_PATH, data=payload, method="POST", headers=headers)
-                try:
-                    body, _ = _open(req, 30)
-                    break
-                except ApiError as e:
-                    last_err = e
-                    if e.status not in (406, 415):
+            for attempt in range(4):        # caídas puntuales de Garmin (5xx, red): hasta 3 reintentos
+                for extra, payload in variants:
+                    headers = {"Authorization": "ApiKey " + key, "User-Agent": UA, **extra}
+                    req = urllib.request.Request(BASE + TOKEN_PATH, data=payload, method="POST", headers=headers)
+                    try:
+                        body, _ = _open(req, 30)
                         break
+                    except ApiError as e:
+                        last_err = e
+                        if e.status not in (406, 415):
+                            break
+                if body is not None or last_err.status not in (0, 500, 502, 503, 504) or attempt == 3:
+                    break
+                log("AVISO", f"Token de Garmin: error {last_err.status}, reintento {attempt + 1} de 3")
+                time.sleep(5 * (attempt + 1))
             if body is None:
                 e = last_err
                 msg = str(e)
