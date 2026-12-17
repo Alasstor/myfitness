@@ -173,6 +173,9 @@ input[type=checkbox]{accent-color:var(--accent)}
 .reasons li.ok::before{background:var(--ok)}.reasons li.warn::before{background:var(--warn)}.reasons li.bad::before{background:var(--bad)}
 .plan-rest{margin:0;font-size:15px;background:var(--warn-soft);color:var(--ink);border-radius:10px;padding:11px 14px}
 .plan .note{margin:0}
+.plan-send{display:flex;flex-direction:column;gap:8px;padding:14px 0 2px}
+.plan-send .row label{display:flex;align-items:center;gap:6px}
+.plan-send input{width:76px;flex:none}
 .plan-note{margin:0;font-size:15px;color:var(--warn);font-weight:600}
 .warmup{font-size:14px;color:var(--warn);margin:0}
 
@@ -515,6 +518,15 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
             <div class="seg wrap" id="planSports" role="tablist" aria-label="Deporte"></div>
             <p class="plan-note" id="planNote" hidden></p>
             <div class="fields plan-nums" id="planNums"></div>
+            <div class="plan-send" id="planSend" hidden>
+              <div class="row">
+                <label class="note" id="sendMinBox">Minutos <input type="text" inputmode="numeric" id="sendMin"></label>
+                <label class="note" id="sendWBox">Vatios <input type="text" inputmode="numeric" id="sendW"></label>
+                <button class="btn primary" id="btnSend">Enviar al Edge</button>
+              </div>
+              <p class="note" id="sendInfo"></p>
+              <p class="err" id="sendErr" hidden></p>
+            </div>
             <details class="plan-more" id="planMore">
             <summary>Cómo hacerlo y por qué</summary>
             <div class="plan-body">
@@ -790,6 +802,14 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     </div>
     <p class="err" id="setErr" hidden></p>
   </div>
+  <div class="field" style="margin-top:20px" id="icuField">
+    <span class="label">Enviar entrenos al Edge (Intervals.icu)</span>
+    <p class="note">Garmin no deja enviar entrenos con su clave personal, así que van por Intervals.icu, que los pasa a Garmin Connect. En intervals.icu: 1) Settings → Connections → conecta Garmin y marca «Upload planned workouts»; 2) Settings → Developer Settings → copia tu API key y pégala aquí.</p>
+    <p class="sub" id="icuInfo"></p>
+    <div class="row"><input type="password" id="icuKey" autocomplete="off" placeholder="Clave de Intervals.icu"><button class="btn primary" id="btnIcuSave">Guardar y probar</button></div>
+    <p class="err" id="icuErr" hidden></p>
+    <div><button class="btn small" id="btnIcuDelete" hidden>Quitar la clave de Intervals.icu</button></div>
+  </div>
   <div class="field" style="margin-top:20px">
     <span class="label">Versión</span>
     <p class="note" id="verInfo">—</p>
@@ -797,7 +817,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   </div>
   <div class="field" style="margin-top:20px">
     <span class="label">Copia de seguridad</span>
-    <p class="note">Guarda en un solo archivo tus datos, tu clave y tus ajustes, para llevarlos a otro equipo o al móvil. Trátala como una contraseña: lleva tu clave de Garmin.</p>
+    <p class="note">Guarda en un solo archivo tus datos, tus claves y tus ajustes, para llevarlos a otro equipo o al móvil. Trátala como una contraseña: lleva tu clave de Garmin y la de Intervals.icu.</p>
     <div class="row">
       <a class="btn small" href="/api/export">Exportar copia</a>
       <label class="btn small" for="importFile2">Importar…</label>
@@ -806,7 +826,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   </div>
   <div class="field" style="margin-top:20px">
     <span class="label">Registro</span>
-    <p class="note">Las descargas, avisos y errores quedan anotados en datos/registro.log (también va dentro de la copia). Tu clave nunca se escribe en él.</p>
+    <p class="note">Las descargas, avisos y errores quedan anotados en datos/registro.log (también va dentro de la copia). Tus claves nunca se escriben en él.</p>
     <div class="row"><a class="btn small" href="/api/log" target="_blank" rel="noopener">Ver registro</a></div>
   </div>
   <div class="field" style="margin-top:20px">
@@ -1057,6 +1077,26 @@ function lastWith(rows, key, back=4){ for (let i = rows.length-1; i >= Math.max(
 function firstWith(rows, key){ return rows.find(r => r[key] != null) || null; }
 function sign(v, dec=1){ return v == null ? '–' : (v > 0 ? '+' : '') + nf(v, dec); }
 
+// Enviar la versión de rodillo al Edge, a través de Intervals.icu
+function renderSend(p, v){
+  const o = p.send, box = $('#planSend');
+  box.hidden = !(o && v.sport === 'Rodillo' && v.ok);
+  if (box.hidden) return;
+  const key = [p.day, p.kind, o.lo, o.hi, o.minutes].join('|');
+  if (box.dataset.key !== key){      // no pisar lo que hayas escrito al cambiar de deporte
+    box.dataset.key = key; $('#sendMin').value = o.minutes; $('#sendW').value = o.watts; $('#sendErr').hidden = true;
+  }
+  $('#sendMinBox').hidden = !o.edit_minutes; $('#sendWBox').hidden = !o.edit_watts;
+  const icu = (S.status.settings || {}).intervals || {}, sent = (icu.sent || {})[p.day];
+  $('#btnSend').textContent = sent ? 'Volver a enviar' : 'Enviar al Edge';
+  const t = sent && new Date(sent.at * 1000);
+  $('#sendInfo').textContent = sent
+    ? `Enviado el ${t.toLocaleDateString('es-ES', {day:'numeric', month:'long'})} a las ${t.toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'})}: ${sent.name}. Sincroniza el Edge con Garmin Connect para que aparezca.`
+    : !icu.set ? 'Para usarlo, pon antes tu clave de Intervals.icu en Ajustes.'
+    : o.edit_minutes ? `Los vatios salen en la parte baja del rango (${nf(o.lo)}–${nf(o.hi)} W); cámbialos si quieres.`
+    : o.edit_watts ? `Vatios de los bloques fuertes (rango ${nf(o.lo)}–${nf(o.hi)} W). El calentamiento y las recuperaciones van aparte.`
+    : `${nf(o.minutes)} min con 30 min fijos a ${nf(o.watts)} W.`;
+}
 const KIND = {descanso:['Descanso',''], recuperacion:['Recuperación','warn'], suave:['Suave','warn'], aerobico:['Zona 2','ok'], larga:['Larga','ok'], umbral:['Calidad','bad'], vo2:['Calidad','bad']};
 function rangeText(r, unit){
   if (!r) return null;
@@ -1069,6 +1109,7 @@ function rangeText(r, unit){
 function renderPlan(p){
   const card = $('#plan');
   card.hidden = !p;
+  S.plan = p;
   if (!p) return;
   card.className = 'card plan k-' + p.kind;
   $('#planDay').textContent = `Entreno para ${p.label.charAt(0).toLowerCase()}${p.label.slice(1)}`;
@@ -1106,6 +1147,7 @@ function renderPlan(p){
   }
   $('#planNums').innerHTML = nums.map(([l, val]) => `<div><span class="label">${l}</span><b>${esc(val)}</b></div>`).join('');
   $('#planNums').hidden = !nums.length;
+  renderSend(p, v);
   const steps = sports.length ? (v.steps || []) : (p.steps || []);
   $('#planSteps').innerHTML = steps.map(s => s.endsWith(':') ? `<li class="sub">${esc(s.slice(0, -1))}</li>` : `<li>${esc(s)}</li>`).join('');
   $('#planSteps').parentElement.hidden = !steps.length;
@@ -1864,7 +1906,7 @@ $('#btnDeleteKey').onclick = async () => {
 $('#btnSettings').onclick = () => {
   const s = S.status.settings || {};
   $('#setMax').value = s.fc_max ?? ''; $('#setRest').value = s.fc_reposo ?? ''; $('#setFtp').value = s.ftp ?? ''; $('#setGoal').value = s.subida_forma ?? ''; $('#setTest').value = s.prueba_w ?? ''; $('#setSex').value = s.sexo || 'h';
-  $('#setErr').hidden = true; $('#settings').showModal();
+  $('#setErr').hidden = true; renderIcu(); $('#settings').showModal();
 };
 $('#btnSaveSettings').onclick = async () => {
   $('#setErr').hidden = true;
@@ -1874,6 +1916,37 @@ $('#btnSaveSettings').onclick = async () => {
   } catch(e){ $('#setErr').textContent = e.message; $('#setErr').hidden = false; }
 };
 $('#btnCloseSettings').onclick = () => $('#settings').close();
+function renderIcu(){
+  const i = (S.status.settings || {}).intervals || {};
+  $('#icuInfo').textContent = i.set ? `Clave guardada (termina en ${i.hint}).` : 'Sin clave.';
+  $('#btnIcuDelete').hidden = !i.set; $('#icuErr').hidden = true; $('#icuKey').value = '';
+}
+$('#btnIcuSave').onclick = async () => {
+  const b = $('#btnIcuSave'); b.disabled = true; $('#icuErr').hidden = true;
+  try {
+    const r = await api('/api/intervals/key', {method:'POST', body:{key: $('#icuKey').value.trim()}});
+    S.status.settings = r.settings; renderIcu(); if (S.plan) renderPlan(S.plan);
+    toast(`Conectado con Intervals.icu${r.name ? ` (${r.name})` : ''}.`);
+  } catch(e){ $('#icuErr').textContent = e.message; $('#icuErr').hidden = false; }
+  b.disabled = false;
+};
+$('#btnIcuDelete').onclick = async () => {
+  const r = await api('/api/intervals/key/delete', {method:'POST'});
+  S.status.settings = r.settings; renderIcu(); if (S.plan) renderPlan(S.plan); toast('Clave de Intervals.icu quitada');
+};
+$('#btnSend').onclick = async () => {
+  const icu = (S.status.settings || {}).intervals || {}, b = $('#btnSend');
+  if (!icu.set){ $('#btnSettings').click(); $('#icuField').scrollIntoView({block:'center'}); $('#icuKey').focus(); return; }
+  b.disabled = true; b.textContent = 'Enviando…'; $('#sendErr').hidden = true;
+  try {
+    const num = s => $(s).value.trim().replace(',', '.');
+    const r = await api('/api/intervals/send', {method:'POST', body:{day: S.plan.day, minutes: num('#sendMin'), watts: num('#sendW')}});
+    icu.sent = {...(icu.sent || {}), [S.plan.day]: r.sent};
+    toast(r.what === 'cambiado' ? 'Entreno cambiado en Intervals.icu.' : 'Entreno enviado a Intervals.icu.');
+    if (r.warn){ $('#sendErr').textContent = r.warn; $('#sendErr').hidden = false; }
+  } catch(e){ $('#sendErr').textContent = e.message; $('#sendErr').hidden = false; }
+  b.disabled = false; renderPlan(S.plan);
+};
 document.querySelectorAll('.import-file').forEach(inp => inp.onchange = async () => {
   const f = inp.files && inp.files[0]; inp.value = '';
   if (!f) return;

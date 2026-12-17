@@ -34,6 +34,13 @@ QUÉ TIENE
 - "Ver los datos tal como los envía Garmin", para revisar cualquier día.
 - En Ajustes, "Probar un endpoint" para consultar cualquier otra ruta de la API.
 
+ENVIAR EL ENTRENO AL EDGE
+La clave de Garmin es de solo lectura, así que los entrenos van por Intervals.icu (gratis):
+1. En intervals.icu: Settings → Connections → conecta Garmin y marca "Upload planned workouts".
+2. Settings → Developer Settings: copia tu API key y pégala en Ajustes de esta aplicación.
+3. En el entreno recomendado, elige "Rodillo" y pulsa "Enviar al Edge". Sincroniza el Edge con
+   Garmin Connect y búscalo en Entrenamiento → Sesiones de entrenamiento.
+
 VO2MÁX DE GARMIN
 La API no lo da directamente: la aplicación descarga el archivo original de cada actividad
 de carrera o bici y lo lee de ahí. "Actualizar" lo hace solo con las actividades nuevas.

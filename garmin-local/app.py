@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlparse
 
 import fitvo2
 import forma
+import intervals
 import sesion
 import stats
 
@@ -126,18 +127,20 @@ class TokenError(ApiError):
 # ---------------------------------------------------------------- registro
 
 _LOG_LOCK = threading.Lock()
-_SECRET_RE = re.compile(r"(ApiKey|Bearer)\s+\S+", re.I)
+_SECRET_RE = re.compile(r"(ApiKey|Bearer|Basic)\s+\S+", re.I)
 
 
 def _redact(text):
-    """Nunca escribir la clave ni el token en el registro."""
+    """Nunca escribir las claves ni el token en el registro."""
     text = _SECRET_RE.sub(r"\1 ***", str(text))
     try:
-        key = load_config().get("api_key")
+        cfg = load_config()
+        keys = [cfg.get("api_key"), cfg.get("intervals_key")]
     except Exception:
-        key = None
-    if key and len(key) > 6:
-        text = text.replace(key, "***")
+        keys = []
+    for key in keys:
+        if key and len(key) > 6:
+            text = text.replace(key, "***")
     tok = getattr(globals().get("G"), "token", None)
     if tok:
         text = text.replace(tok, "***")
@@ -784,7 +787,7 @@ def import_backup(raw):
         if not isinstance(new, dict):
             raise ApiError("config.json no es válido.", 400)
         cfg = load_config()
-        cfg.update({k: v for k, v in new.items() if k in ("api_key", "fc_max", "fc_reposo", "sexo", "ftp", "zones")})
+        cfg.update({k: v for k, v in new.items() if k in ("api_key", "intervals_key", "fc_max", "fc_reposo", "sexo", "ftp", "zones")})
         save_config(cfg)
         G.reset()
         done.append("tu clave y tus ajustes" if new.get("api_key") else "tus ajustes")
@@ -972,7 +975,10 @@ def get_settings():
     cfg = load_config()
     return {"fc_max": cfg.get("fc_max"), "fc_reposo": cfg.get("fc_reposo"), "sexo": cfg.get("sexo", "h"),
             "ftp": cfg.get("ftp"), "zones": cfg.get("zones"), "peso": cfg.get("peso"),
-            "subida_forma": cfg.get("subida_forma", 3), "prueba_w": cfg.get("prueba_w")}
+            "subida_forma": cfg.get("subida_forma", 3), "prueba_w": cfg.get("prueba_w"),
+            # la clave de Intervals.icu no sale nunca de aquí: solo si la hay y sus 4 últimas letras
+            "intervals": {"set": bool(cfg.get("intervals_key")), "hint": (cfg.get("intervals_key") or "")[-4:] or None,
+                          "sent": cfg.get("intervals_sent") or {}}}
 
 
 def fetch_zones():
@@ -1020,6 +1026,70 @@ def save_settings(body):
         cfg["sexo"] = body["sexo"]
     save_config(cfg)
     _FIT_CACHE["key"] = None
+
+
+# ---------------------------------------------------------------- enviar el entreno al Edge (Intervals.icu)
+
+def save_intervals_key(key):
+    """Comprueba la clave de Intervals.icu y la guarda. Devuelve el nombre de la cuenta."""
+    key = (key or "").strip()
+    if not key:
+        raise ApiError("Pega tu clave de Intervals.icu antes de guardar.", 400)
+    try:
+        name, flags = intervals.check_key(key)
+    except intervals.IntervalsError as e:
+        raise ApiError(str(e).replace(key, "***"), 400 if e.status in (401, 403) else e.status)
+    cfg = load_config()
+    cfg["intervals_key"] = key
+    save_config(cfg)
+    # las opciones de Garmin de la cuenta ayudan a saber por qué un entreno no llega al Edge
+    log("INFO", "Intervals.icu: clave guardada y comprobada. Opciones de Garmin de la cuenta: "
+                + (", ".join(f"{k}={'sí' if v else 'no'}" for k, v in sorted(flags.items())) or "no las indica"))
+    return name
+
+
+def delete_intervals_key():
+    cfg = load_config()
+    cfg.pop("intervals_key", None)
+    cfg.pop("intervals_sent", None)
+    save_config(cfg)
+    log("INFO", "Intervals.icu: clave quitada")
+
+
+def send_workout(body):
+    """Envía a Intervals.icu la versión de rodillo del entreno recomendado."""
+    key = load_config().get("intervals_key")
+    if not key:
+        raise ApiError("Falta tu clave de Intervals.icu: ponla en Ajustes.", 400)
+    plan = fitness_data().get("plan")
+    if body.get("day") and plan and body["day"] != plan["day"]:
+        raise ApiError("El entreno recomendado ha cambiado. Recarga la página y vuelve a enviarlo.", 409)
+    try:
+        event, minutes, watts = intervals.build_event(plan, body.get("minutes"), body.get("watts"))
+        day = plan["day"]
+        prev = (load_config().get("intervals_sent") or {}).get(day) or {}
+        res, what = intervals.send(key, event, prev.get("id"))
+    except intervals.IntervalsError as e:
+        raise ApiError(str(e), e.status)
+    res = res if isinstance(res, dict) else {}
+    # Lo que ha entendido Intervals.icu: si la duración no cuadra, el entreno saldría mal en el Edge
+    warn = None
+    got = res.get("moving_time")
+    if isinstance(got, (int, float)) and abs(got - event["moving_time"]) > 60:
+        warn = f"Intervals.icu ha entendido {round(got / 60)} min en vez de {minutes}: revisa el entreno en su calendario antes de usarlo."
+    errs = [str(x.get("message") or x) for x in res.get("push_errors") or [] if x]
+    if errs:
+        warn = "Intervals.icu no pudo pasarlo a Garmin: " + "; ".join(errs)[:300]
+    cfg = load_config()
+    sent = {d: v for d, v in (cfg.get("intervals_sent") or {}).items()
+            if d >= (date.today() - timedelta(days=14)).isoformat()}
+    sent[day] = {"id": res.get("id"), "name": event["name"], "minutes": minutes, "watts": watts,
+                 "kind": plan["kind"], "at": time.time()}
+    cfg["intervals_sent"] = sent
+    save_config(cfg)
+    log("WARN" if warn else "INFO", f"Intervals.icu: entreno {what} para el {day}: {event['name']} (id {res.get('id')})"
+                                    + (f". {warn}" if warn else ""))
+    return {"ok": True, "what": what, "sent": sent[day], "warn": warn}
 
 
 # ---------------------------------------------------------------- estado de forma
@@ -1205,6 +1275,10 @@ def fitness_data():
         plan = forma.recommend(rows, info, date.today().isoformat(), zones, ftp, prof)
         if plan:
             plan["ftp_src"] = ftp_src
+            try:
+                plan["send"] = intervals.options(plan)      # qué se puede enviar al Edge
+            except Exception:
+                log("ERROR", "Entreno para el Edge: error al prepararlo", exc=True)
             try:
                 plan["night"] = night_status(rows, night_pending)
             except Exception:
@@ -1808,6 +1882,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True, "changed": apply_update()})
             elif u.path == "/api/feeling":
                 self.send_json(save_feeling(body))
+            elif u.path == "/api/intervals/key":
+                name = save_intervals_key(body.get("key"))
+                self.send_json({"ok": True, "name": name, "settings": get_settings()})
+            elif u.path == "/api/intervals/key/delete":
+                delete_intervals_key()
+                self.send_json({"ok": True, "settings": get_settings()})
+            elif u.path == "/api/intervals/send":
+                self.send_json(send_workout(body))
             elif u.path == "/api/settings":
                 save_settings(body)
                 self.send_json({"ok": True, "settings": get_settings()})
