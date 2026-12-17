@@ -818,6 +818,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   <div class="field" style="margin-top:20px">
     <span class="label">Copia de seguridad</span>
     <p class="note">Guarda en un solo archivo tus datos, tus claves y tus ajustes, para llevarlos a otro equipo o al móvil. Trátala como una contraseña: lleva tu clave de Garmin y la de Intervals.icu.</p>
+    <p class="note" id="copyInfo" hidden></p>
     <div class="row">
       <a class="btn small" href="/api/export">Exportar copia</a>
       <label class="btn small" for="importFile2">Importar…</label>
@@ -1906,6 +1907,10 @@ $('#btnDeleteKey').onclick = async () => {
 $('#btnSettings').onclick = () => {
   const s = S.status.settings || {};
   $('#setMax').value = s.fc_max ?? ''; $('#setRest').value = s.fc_reposo ?? ''; $('#setFtp').value = s.ftp ?? ''; $('#setGoal').value = s.subida_forma ?? ''; $('#setTest').value = s.prueba_w ?? ''; $('#setSex').value = s.sexo || 'h';
+  const c = S.status.copies || {};
+  $('#copyInfo').hidden = S.status.platform === 'android';
+  $('#copyInfo').textContent = c.n ? `Además, cada día se guarda una sola en datos/copias (se conservan las 7 últimas). Hay ${c.n}; la más reciente es del ${new Date(c.last + 'T12:00').toLocaleDateString('es-ES', {day:'numeric', month:'long'})}. Para volver a una, pulsa Importar y elígela.`
+    : 'Además, cada día se guardará una sola en datos/copias (se conservan las 7 últimas).';
   $('#setErr').hidden = true; renderIcu(); $('#settings').showModal();
 };
 $('#btnSaveSettings').onclick = async () => {

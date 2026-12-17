@@ -57,6 +57,9 @@ DÓNDE SE GUARDA TODO
 En la carpeta "datos", junto a la aplicación:
 - config.json: tu clave. No compartas este archivo.
 - garmin.sqlite: tus datos descargados.
+- copias: una copia de seguridad por día (las 7 últimas), con tus datos, claves y ajustes. Para
+  volver a una: Ajustes → Copia de seguridad → Importar, y elige el archivo .zip.
+La carpeta puede estar en Google Drive y abrirse desde otro PC, pero no en dos a la vez.
 Para empezar de cero, cierra la aplicación y borra la carpeta "datos".
 La aplicación solo atiende a este ordenador: nadie más de tu red puede abrirla.
 

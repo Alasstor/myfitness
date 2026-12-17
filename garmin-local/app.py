@@ -6,6 +6,7 @@ sin instalar nada más. Tu clave y tus datos se quedan en la carpeta "datos".
 """
 import base64
 import bisect
+import functools
 import hashlib
 import hmac
 import http.client
@@ -18,6 +19,7 @@ import sqlite3
 import ssl
 import statistics
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -53,6 +55,8 @@ CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 LOG_PATH = os.path.join(DATA_DIR, "registro.log")             # avisos y errores, para revisarlos después
 LOG_OLD = os.path.join(DATA_DIR, "registro.anterior.log")
 LOG_MAX = 1024 * 1024                                        # al pasar de 1 MB se guarda como anterior
+COPIES_DIR = os.path.join(DATA_DIR, "copias")                # una copia de seguridad por día (solo en el PC)
+COPIES_KEEP = 7
 
 # En el móvil, el servidor local exige este código secreto (cookie mf_token) para que
 # ninguna otra app del teléfono pueda leer tus datos. En el PC no se usa.
@@ -181,26 +185,115 @@ def read_log(max_bytes=200_000):
 
 # ---------------------------------------------------------------- config / db
 
+# La carpeta de datos puede estar en Google Drive u otra unidad sincronizada, que a ratos tiene los
+# archivos ocupados. Por eso se reintenta antes de dar error (en total, unos 6 segundos).
+RETRY_WAITS = (0.1, 0.3, 0.6, 1, 2, 2)
+_CFG_LAST = {}
+
+
 def load_config():
-    try:
-        with open(CONFIG_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
+    """Ajustes y claves. Si el archivo existe pero no se deja leer, se reintenta y, si sigue igual,
+    se usa lo último leído: devolver {} haría que el siguiente guardado borrase las claves."""
+    global _CFG_LAST
+    for wait in (0.05, 0.1, 0.3, 0.6, None):
+        try:
+            with open(CONFIG_PATH, encoding="utf-8") as f:
+                cfg = json.load(f)
+            _CFG_LAST = cfg
+            return json.loads(json.dumps(cfg))
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError):
+            if wait:
+                time.sleep(wait)
+    return json.loads(json.dumps(_CFG_LAST))
+
+
+def _replace(tmp, path):
+    """os.replace con reintentos: en Windows falla si otro programa (Drive) tiene abierto el destino."""
+    for wait in RETRY_WAITS + (None,):
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def save_config(cfg):
+    global _CFG_LAST
     os.makedirs(DATA_DIR, exist_ok=True)
     tmp = CONFIG_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
-    os.replace(tmp, CONFIG_PATH)
+    _replace(tmp, CONFIG_PATH)
+    _CFG_LAST = json.loads(json.dumps(cfg))
+
+
+def db_busy(e):
+    """¿Es un fallo pasajero del disco (unidad sincronizada ocupada) y merece la pena reintentar?"""
+    return isinstance(e, sqlite3.OperationalError) and any(
+        s in str(e).lower() for s in ("disk i/o error", "unable to open database file"))
+
+
+def db_retry(fn):
+    """Repite la función si la base de datos falla por estar la unidad ocupada. Solo para funciones
+    que se pueden repetir sin efectos (leer, o guardar con INSERT OR REPLACE)."""
+    @functools.wraps(fn)
+    def run(*args, **kw):
+        for n, wait in enumerate((0.5, 1.5, None), 1):
+            try:
+                return fn(*args, **kw)
+            except sqlite3.OperationalError as e:
+                if wait is None or not db_busy(e):
+                    raise
+                log("AVISO", f"Base de datos ocupada en {fn.__name__} ({e}): reintento {n}")
+                time.sleep(wait)
+    return run
+
+
+def _set_journal(con):
+    """Modo de guardado. En el móvil, WAL (almacenamiento interno, el más rápido). En el PC, TRUNCATE:
+    WAL necesita memoria compartida que las unidades como Google Drive no dan bien, y de ahí salían
+    los «disk I/O error». Si otra ventana de la app la tiene abierta en WAL, se sigue como está."""
+    if PLATFORM == "android":
+        con.execute("PRAGMA journal_mode=WAL")
+        return
+    try:
+        con.execute("PRAGMA journal_mode=TRUNCATE")
+    except sqlite3.OperationalError as e:
+        if "locked" not in str(e).lower():
+            raise
 
 
 def db():
+    """Abre la base de datos, con reintentos si la unidad está ocupada."""
+    for n, wait in enumerate(RETRY_WAITS + (None,), 1):
+        con = None
+        try:
+            con = _open_db()
+            if n > 1:
+                log("INFO", f"Base de datos abierta al intento {n}")
+            return con
+        except sqlite3.OperationalError as e:
+            if wait is None or not db_busy(e):
+                raise
+            time.sleep(wait)
+
+
+def _open_db():
     os.makedirs(DATA_DIR, exist_ok=True)
     con = sqlite3.connect(DB_PATH, timeout=30)
-    con.execute("PRAGMA journal_mode=WAL")
+    try:
+        _prepare(con)
+    except BaseException:
+        con.close()
+        raise
+    return con
+
+
+def _prepare(con):
+    _set_journal(con)
     con.execute("""CREATE TABLE IF NOT EXISTS daily(
         dataset TEXT, day TEXT, json TEXT, updated REAL,
         PRIMARY KEY(dataset, day))""")
@@ -216,7 +309,6 @@ def db():
     # Cómo te sentiste en cada actividad: esfuerzo percibido (1–10), molestias y una nota
     con.execute("""CREATE TABLE IF NOT EXISTS feelings(
         id INTEGER PRIMARY KEY, day TEXT, rpe INTEGER, pain INTEGER, note TEXT, updated REAL)""")
-    return con
 
 
 # ---------------------------------------------------------------- utilidades
@@ -467,6 +559,7 @@ class _LoggedList(list):
             log("AVISO", f"Descarga: {item}")
 
 
+@db_retry
 def store_daily(ds, recs):
     if not recs:
         return 0
@@ -513,16 +606,21 @@ def fetch_activities(s, e):
                 continue
             day = (a.get("startTimeLocal") or a.get("startTimeGMT") or "")[:10]
             rows.append((int(aid), day, json.dumps(a, ensure_ascii=False), time.time()))
-        con = db()
-        with con:
-            con.executemany("INSERT OR REPLACE INTO activities(id, day, json, updated) VALUES (?,?,?,?)", rows)
-        con.close()
+        store_activities(rows)
         n += len(rows)
         if len(data) < 100:
             break
         start += 100
         time.sleep(PAUSE)
     return n
+
+
+@db_retry
+def store_activities(rows):
+    con = db()
+    with con:
+        con.executemany("INSERT OR REPLACE INTO activities(id, day, json, updated) VALUES (?,?,?,?)", rows)
+    con.close()
 
 
 def vo2_pending(start, end):
@@ -669,6 +767,8 @@ def run_sync(start, end, datasets, with_activities, with_vo2=True):
         log("INFO" if not n else "AVISO",
             f"Descarga terminada en {SYNC['finished'] - SYNC['started']:.0f} s: "
             f"{SYNC['saved']} registros guardados, {n} avisos")
+        if SYNC["saved"]:
+            daily_copy(refresh=True)
 
 
 def start_sync(body):
@@ -709,26 +809,89 @@ def start_sync(body):
 
 # ---------------------------------------------------------------- copia de seguridad
 
-def export_backup():
-    """ZIP con garmin.sqlite (copia coherente) y config.json (clave y ajustes)."""
+@db_retry
+def export_backup(info=None):
+    """ZIP con garmin.sqlite (copia coherente) y config.json (clave y ajustes). Si se pasa info (un
+    dict), se rellena con el resultado de comprobar la copia y cuántas actividades lleva."""
     os.makedirs(DATA_DIR, exist_ok=True)
-    tmp = os.path.join(DATA_DIR, "export.tmp.sqlite")
-    src = db()
-    dst = sqlite3.connect(tmp)
+    # en el PC, el archivo intermedio va a la carpeta temporal de Windows, para que Drive no lo suba
+    fd, tmp = tempfile.mkstemp(suffix=".sqlite", dir=DATA_DIR if PLATFORM == "android" else None)
+    os.close(fd)
     try:
-        src.backup(dst)
+        src = db()
+        try:
+            dst = sqlite3.connect(tmp)
+            try:
+                src.backup(dst)
+                if info is not None:
+                    info["check"] = dst.execute("PRAGMA quick_check").fetchone()[0]
+                    if info["check"] == "ok":
+                        info["activities"] = dst.execute("SELECT count(*) FROM activities").fetchone()[0]
+            finally:
+                dst.close()
+        finally:
+            src.close()
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(tmp, "garmin.sqlite")
+            z.writestr("config.json", json.dumps(load_config(), indent=2, ensure_ascii=False))
+            log_text = read_log(LOG_MAX * 2)
+            if log_text:
+                z.writestr("registro.log", log_text)
+        return buf.getvalue()
     finally:
-        dst.close()
-        src.close()
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(tmp, "garmin.sqlite")
-        z.writestr("config.json", json.dumps(load_config(), indent=2, ensure_ascii=False))
-        log_text = read_log(LOG_MAX * 2)
-        if log_text:
-            z.writestr("registro.log", log_text)
-    os.remove(tmp)
-    return buf.getvalue()
+        for ext in ("", "-wal", "-shm", "-journal"):
+            try:
+                os.remove(tmp + ext)
+            except OSError:
+                pass
+
+
+_COPY_LOCK = threading.Lock()
+_COPY_RE = re.compile(r"^garmin-local-copia-\d{4}-\d{2}-\d{2}\.zip$")
+
+
+def list_copies():
+    """Copias diarias que hay, de la más antigua a la más reciente."""
+    try:
+        return sorted(n for n in os.listdir(COPIES_DIR) if _COPY_RE.match(n))
+    except OSError:
+        return []
+
+
+def daily_copy(refresh=False):
+    """Guarda en datos/copias la copia de seguridad del día y conserva las 7 últimas. Solo en el PC.
+    Se hace al abrir la app si falta la de hoy y se renueva después de cada descarga (refresh). Una base de
+    datos dañada o vacía no se copia: así nunca va echando a las copias buenas."""
+    if PLATFORM == "android":
+        return
+    with _COPY_LOCK:
+        try:
+            name = f"garmin-local-copia-{date.today().isoformat()}.zip"
+            path = os.path.join(COPIES_DIR, name)
+            if os.path.exists(path) and not refresh:
+                return
+            info = {}
+            data = export_backup(info)
+            if info["check"] != "ok":
+                log("ERROR", f"Copia diaria: la base de datos tiene daños ({info['check'][:200]}). No la copio y "
+                             "conservo las copias anteriores: importa la última buena desde Ajustes.")
+                return
+            if not info["activities"]:
+                return
+            os.makedirs(COPIES_DIR, exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            _replace(tmp, path)
+            for old in list_copies()[:-COPIES_KEEP]:
+                try:
+                    os.remove(os.path.join(COPIES_DIR, old))
+                except OSError as e:
+                    log("AVISO", f"Copia diaria: no se pudo borrar la antigua {old}: {e}")
+            log("INFO", f"Copia diaria guardada: {name} ({len(data) / 1048576:.1f} MB, {info['activities']} actividades)")
+        except Exception:
+            log("ERROR", "Copia diaria: no se pudo hacer", exc=True)
 
 
 def import_backup(raw):
@@ -772,12 +935,12 @@ def import_backup(raw):
             os.remove(tmp)
             raise ApiError("Ese archivo no es una base de datos de Garmin Local.", 400)
         # Quitar el diario de la base anterior: si no, SQLite lo aplicaría a la nueva
-        for ext in ("-wal", "-shm"):
+        for ext in ("-wal", "-shm", "-journal"):
             try:
                 os.remove(DB_PATH + ext)
             except FileNotFoundError:
                 pass
-        os.replace(tmp, DB_PATH)
+        _replace(tmp, DB_PATH)
         done.append(f"{n} actividades y su histórico")
     if "cfg" in parts:
         try:
@@ -787,7 +950,8 @@ def import_backup(raw):
         if not isinstance(new, dict):
             raise ApiError("config.json no es válido.", 400)
         cfg = load_config()
-        cfg.update({k: v for k, v in new.items() if k in ("api_key", "intervals_key", "fc_max", "fc_reposo", "sexo", "ftp", "zones")})
+        cfg.update({k: v for k, v in new.items() if k in ("api_key", "intervals_key", "fc_max", "fc_reposo", "sexo", "ftp",
+                                                  "peso", "subida_forma", "prueba_w", "zones")})
         save_config(cfg)
         G.reset()
         done.append("tu clave y tus ajustes" if new.get("api_key") else "tus ajustes")
@@ -947,6 +1111,7 @@ def apply_update():
 
 def get_status():
     cfg = load_config()
+    copies = list_copies()
     key = cfg.get("api_key") or ""
     con = db()
     ds = {r[0]: {"first": r[1], "last": r[2], "days": r[3]}
@@ -968,6 +1133,7 @@ def get_status():
         "sync": SYNC, "today": date.today().isoformat(), "settings": get_settings(),
         "last_sync": last_sync, "now": time.time(),
         "platform": PLATFORM, "build": BUILD, "repo": REPO,
+        "copies": {"n": len(copies), "last": copies[-1][-14:-4] if copies else None},
     }
 
 
@@ -1087,7 +1253,7 @@ def send_workout(body):
                  "kind": plan["kind"], "at": time.time()}
     cfg["intervals_sent"] = sent
     save_config(cfg)
-    log("WARN" if warn else "INFO", f"Intervals.icu: entreno {what} para el {day}: {event['name']} (id {res.get('id')})"
+    log("AVISO" if warn else "INFO", f"Intervals.icu: entreno {what} para el {day}: {event['name']} (id {res.get('id')})"
                                     + (f". {warn}" if warn else ""))
     return {"ok": True, "what": what, "sent": sent[day], "warn": warn}
 
@@ -1410,6 +1576,7 @@ def recent_feelings(acts, days):
     return out
 
 
+@db_retry
 def save_feeling(body):
     """Guarda (o borra, si viene vacío) cómo te sentiste en una actividad."""
     try:
@@ -1490,6 +1657,7 @@ def week_data(day):
             "is_current": monday <= today <= monday + timedelta(days=6)}
 
 
+@db_retry
 def save_plan(plan):
     """Guarda el entreno que se propone para su día (se sobrescribe hasta que entrenas: queda el
     último que viste antes de entrenar). Así luego se compara lo que hiciste con lo que tocaba."""
@@ -1756,73 +1924,7 @@ class Handler(BaseHTTPRequestHandler):
         today = date.today().isoformat()
         start, end = q.get("start", "2000-01-01"), q.get("end", today)
         try:
-            if u.path in ("/", "/index.html"):
-                with open(os.path.join(HERE, "index.html"), "rb") as f:
-                    body = f.read()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-            elif u.path == "/api/status":
-                self.send_json(get_status())
-            elif u.path == "/api/overview":
-                self.send_json(overview(start, end))
-            elif u.path == "/api/series":
-                self.send_json({"field": q.get("field"), "points": series(q["field"], start, end)})
-            elif u.path == "/api/fitness":
-                self.send_json(fitness(start, end))
-            elif u.path == "/api/activities":
-                self.send_json(activities(start, end))
-            elif u.path == "/api/sessions":
-                self.send_json(sessions_list())
-            elif u.path == "/api/stats":
-                self.send_json(stats_data())
-            elif u.path == "/api/week":
-                self.send_json(week_data(q.get("day", "")))
-            elif u.path == "/api/evolution":
-                self.send_json(evolution(start, end))
-            elif u.path == "/api/session":
-                self.send_json(session_day(q.get("day", "")))
-            elif u.path == "/api/raw":
-                self.send_json(raw(q.get("dataset", ""), q.get("day", "")))
-            elif u.path.startswith("/api/activity/") and u.path.endswith("/download"):
-                aid = int(u.path.split("/")[3])
-                data, headers = G.request(f"/download-service/files/activity/{aid}", binary=True)
-                ctype = headers.get("Content-Type") or "application/zip"
-                ext = ".fit" if "fit" in ctype.lower() else ".zip"
-                self.send_response(200)
-                self.send_header("Content-Type", ctype)
-                self.send_header("Content-Disposition", f'attachment; filename="actividad_{aid}{ext}"')
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-            elif u.path == "/api/update/check":
-                self.send_json(check_update())
-            elif u.path == "/api/export":
-                data = export_backup()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/zip")
-                self.send_header("Content-Disposition", f'attachment; filename="garmin-local-copia-{today}.zip"')
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-            elif u.path == "/api/log":
-                body = read_log().encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "text/plain; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-            elif u.path == "/api/probe":
-                path = q.get("path", "")
-                if not path.startswith("/") or "//" in path:
-                    return self.error("Escribe una ruta que empiece por /")
-                self.send_json({"path": path, "result": G.request(path)})
-            else:
-                self.error("No encontrado", 404)
+            self._get(u, q, start, end, today)
         except ApiError as e:
             log("ERROR", f"GET {u.path}: {e}")
             self.error(str(e), 502 if e.status else 503)
@@ -1834,6 +1936,77 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             log("ERROR", f"GET {u.path}: error inesperado", exc=True)
             self._fail(e)
+
+    # Los datos se calculan enteros antes de empezar a responder, así que repetir es seguro
+    @db_retry
+    def _get(self, u, q, start, end, today):
+        if u.path in ("/", "/index.html"):
+            with open(os.path.join(HERE, "index.html"), "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif u.path == "/api/status":
+            self.send_json(get_status())
+        elif u.path == "/api/overview":
+            self.send_json(overview(start, end))
+        elif u.path == "/api/series":
+            self.send_json({"field": q.get("field"), "points": series(q["field"], start, end)})
+        elif u.path == "/api/fitness":
+            self.send_json(fitness(start, end))
+        elif u.path == "/api/activities":
+            self.send_json(activities(start, end))
+        elif u.path == "/api/sessions":
+            self.send_json(sessions_list())
+        elif u.path == "/api/stats":
+            self.send_json(stats_data())
+        elif u.path == "/api/week":
+            self.send_json(week_data(q.get("day", "")))
+        elif u.path == "/api/evolution":
+            self.send_json(evolution(start, end))
+        elif u.path == "/api/session":
+            self.send_json(session_day(q.get("day", "")))
+        elif u.path == "/api/raw":
+            self.send_json(raw(q.get("dataset", ""), q.get("day", "")))
+        elif u.path.startswith("/api/activity/") and u.path.endswith("/download"):
+            aid = int(u.path.split("/")[3])
+            data, headers = G.request(f"/download-service/files/activity/{aid}", binary=True)
+            ctype = headers.get("Content-Type") or "application/zip"
+            ext = ".fit" if "fit" in ctype.lower() else ".zip"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Disposition", f'attachment; filename="actividad_{aid}{ext}"')
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        elif u.path == "/api/update/check":
+            self.send_json(check_update())
+        elif u.path == "/api/export":
+            data = export_backup()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="garmin-local-copia-{today}.zip"')
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        elif u.path == "/api/log":
+            body = read_log().encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif u.path == "/api/probe":
+            path = q.get("path", "")
+            if not path.startswith("/") or "//" in path:
+                return self.error("Escribe una ruta que empiece por /")
+            self.send_json({"path": path, "result": G.request(path)})
+        else:
+            self.error("No encontrado", 404)
 
     def _fail(self, e):
         try:
@@ -1925,6 +2098,9 @@ def main():
                 f"Python {sys.version.split()[0]}) en {url}")
     print("Garmin Local en marcha:", url)
     print("Deja esta ventana abierta mientras lo uses. Para cerrarlo, pulsa Ctrl+C.")
+    t = threading.Timer(5, daily_copy)      # la copia del día, sin retrasar el arranque
+    t.daemon = True
+    t.start()
     if not os.environ.get("GARMIN_LOCAL_NO_BROWSER"):
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
