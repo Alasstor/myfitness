@@ -56,10 +56,68 @@ def power_curve(acts, today):
 
 # ---------------------------------------------------------------- tu mejor versión
 
-def best_version(evo_rows, fit_rows, ref_watts):
+def _is_ramp(a):
+    n = (a.get("activityName") or "").lower()
+    return "rampa" in n or "ramp" in n
+
+
+def ftp_estimates(acts):
+    """FTP que sale de cada salida en bici con potencia, de la más antigua a la más reciente.
+    Prueba de rampa (el nombre de la actividad lleva «rampa»): 75 % de la mejor potencia de 1 min.
+    Resto: el mayor de 95 % de la mejor de 20 min y la mejor de 60 min.
+    También el FTP que tenía Garmin configurado ese día (potencia normalizada / factor de intensidad)."""
+    out = []
+    for a in sorted(acts, key=lambda a: a.get("startTimeLocal") or ""):
+        if forma.sport_group(_type(a)) != "Ciclismo":
+            continue
+        p1, p20, p60 = a.get("maxAvgPower_60"), a.get("maxAvgPower_1200"), a.get("maxAvgPower_3600")
+        est, src = None, None
+        if _is_ramp(a) and p1:
+            est, src = round(0.75 * p1), "rampa"
+        elif p20 or p60:
+            est, src = round(max(0.95 * (p20 or 0), p60 or 0)), "20 min" if 0.95 * (p20 or 0) >= (p60 or 0) else "60 min"
+        npw, ifa = a.get("normPower"), a.get("intensityFactor")
+        garmin = round(npw / ifa) if npw and ifa else None
+        if est or garmin:
+            out.append({"day": _day(a), "est": est, "src": src, "garmin": garmin})
+    return out
+
+
+def _ftp_item(acts, today):
+    """FTP ahora frente al mejor de tu histórico. Ahora: la última prueba de rampa de los últimos
+    90 días; si no hay, el mayor estimado de los últimos 90 días. Mejor: el mayor estimado de siempre."""
+    rows = ftp_estimates(acts)
+    est = [r for r in rows if r["est"]]
+    if not est:
+        return None
+    d90 = (today - timedelta(days=90)).isoformat()
+    recent = [r for r in est if r["day"] >= d90]
+    ramps = [r for r in recent if r["src"] == "rampa"]
+    now = ramps[-1] if ramps else (max(recent, key=lambda r: r["est"]) if recent else None)
+    if not now:
+        return None
+    best = max(est, key=lambda r: (r["est"], r["day"]))
+    d = date.fromisoformat(now["day"])
+    when = f"{d.day} de {forma.MESES[d.month - 1]}"
+    if now["src"] == "rampa":
+        how = f"Ahora sale de tu prueba de rampa del {when} (75 % de tu mejor minuto)."
+    else:
+        how = (f"Ahora sale de tus mejores {now['src']} de los últimos 90 días ({when}): si no has apretado "
+               f"{now['src']} seguidos, se queda corto. La prueba de rampa lo afina.")
+    g = [r for r in rows if r["garmin"]]
+    if g:
+        gb = max(g, key=lambda r: r["garmin"])
+        how += (f" En Garmin tienes {g[-1]['garmin']} W; el más alto que llegó a tener fue "
+                f"{gb['garmin']} W en {_month_es(date.fromisoformat(gb['day']))}.")
+    return {"key": "ftp", "label": "FTP", "unit": "W", "dec": 0, "now": now["est"], "best": best["est"],
+            "best_day": best["day"], "pct": round(now["est"] / best["est"] * 100), "note": how}
+
+
+def best_version(evo_rows, fit_rows, ref_watts, acts=None, today=None):
     """Ahora frente a tu mejor marca histórica en eficiencia de zona 2 (mediana de 6 semanas, la
     más alta), pulso a la potencia de referencia (el más bajo) y VO2máx de bici de Garmin (el más
-    alto). % de cada una: ahora / mejor (pulso: mejor / ahora); la global es la media."""
+    alto), y FTP (el estimado de tus salidas o de la prueba de rampa, el más alto).
+    % de cada una: ahora / mejor (pulso: mejor / ahora); la global es la media."""
     def last_of(rows, k, max_age=60):
         if not rows:
             return None
@@ -88,6 +146,10 @@ def best_version(evo_rows, fit_rows, ref_watts):
         items.append({"key": "vo2", "label": "VO2máx bici (Garmin)", "unit": "ml/kg/min", "dec": 0,
                       "now": vo_now["vo2_bike"], "best": b["vo2_bike"], "best_day": b["day"],
                       "pct": round(vo_now["vo2_bike"] / b["vo2_bike"] * 100)})
+    if acts:
+        f = _ftp_item(acts, today or date.today())
+        if f:
+            items.append(f)
     if not items:
         return None
     pct = round(sum(i["pct"] for i in items) / len(items))

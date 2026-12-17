@@ -1540,7 +1540,7 @@ def stats_data():
     curve = stats.power_curve(acts, today)
     evo = sesion.evolution(acts, sd["days"], first, today.isoformat(), tw)
     val = {"curve": curve, "ftp": ftp, "test_watts": tw,
-           "best": stats.best_version(evo, rows, tw),
+           "best": stats.best_version(evo, rows, tw, acts, today),
            "tests": stats.tests([a for a in acts if (a.get("activityId") in streams)], streams, tw),
            "years": stats.year_compare(acts, rows, today),
            "records": stats.records(acts, rows, curve, today)}
