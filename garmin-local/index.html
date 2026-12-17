@@ -608,8 +608,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
                 <h2>Año contra año</h2>
                 <p class="sub" id="yearLead"></p>
               </div>
-              <div class="seg wrap" id="yearSeg" aria-label="Qué acumular">
-                <button data-k="h" aria-pressed="true">Horas</button><button data-k="km">Km</button><button data-k="c">Carga</button>
+              <div class="seg wrap" id="yearSeg" aria-label="Qué comparar">
+                <button data-k="h" aria-pressed="true">Horas</button><button data-k="km">Km</button><button data-k="c">Carga</button><button data-k="f">Forma</button>
               </div>
             </div>
             <div class="chart-wrap"><svg class="multi" id="yearChart" role="img" aria-label="Acumulado por año"></svg><div class="tip" hidden></div></div>
@@ -706,7 +706,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
               <dt>Análisis de cada sesión</dt>
               <dd>Del archivo .FIT de cada actividad del último año se guarda el pulso, la potencia y la velocidad en medias de 10 s de tiempo en movimiento (las pausas de más de 15 s no cuentan); se leen solos al descargar, hasta 150 por vez. Cada día se compara con el entreno que la app te proponía (el último que se calculó antes de entrenar; se guarda desde diciembre de 2026). <b>Rango del entreno</b>: % del tiempo de la parte central (sin los 10 primeros minutos ni los 5 últimos) con la potencia (bici) o el pulso (resto) dentro del rango; los ratos a 0 W no cuentan. <b>Desacople aeróbico</b> (Friel): en sesiones constantes de 40 min o más (variación por minutos por debajo del 15 %), <code>EF = vatios (o km/h) / pulso</code> en cada mitad de la parte central y <code>desacople = (EF1 − EF2) / EF1</code>; menos del 5 % = buena base aeróbica, 5–8 % = el pulso se fue subiendo, más del 8 % = se disparó. <b>Deriva de pulso</b> (elíptica, cinta, cardio: no miden potencia ni velocidad): cuánto sube el pulso medio de la segunda mitad frente a la primera, con los mismos umbrales; solo vale si mantuviste el mismo esfuerzo. En lo que no es bici también se da el tiempo por zonas de pulso de Garmin. <b>Eficiencia</b>: potencia normalizada / FC media en bici, comparada con tus sesiones de zona 2 (IF 0,55–0,80, 30 min o más) de los 90 días anteriores. <b>Tipo de sesión hecha</b>: con potencia, por el IF (0,88 o más = calidad, 0,80–0,88 = tempo, menos de 0,60 = suave, el resto zona 2); sin potencia, por el efecto anaeróbico (2 o más) y el tiempo en zonas 4–5 (15 % o más = calidad), zona 3 (40 % o más = tempo) o zona 1 (70 % o más = suave). <b>Más intensa de lo previsto</b> si tocaba zona 2 o suave y fue de tempo. <b>Veredicto</b>: más dura de lo previsto si tocaba zona 2 o suave y fue de calidad; más corta si duró menos del 80 % del mínimo; por encima del rango si pasó el 30 % del tiempo por encima. En natación: ritmo por 100 m, SWOLF y brazadas por largo frente a tu mediana de 90 días.</dd>
               <dt>Comparaciones contigo mismo</dt>
-              <dd><b>Curva de potencia</b>: tu mejor potencia media para cada duración (de los resúmenes de Garmin de cada salida en bici) en los últimos 90 días, el último año y todo el histórico. FTP estimado: el mayor de 95 % de tu mejor 20 min y tu mejor 60 min de los últimos 90 días. <b>Tu mejor versión</b>: ahora frente a tu mejor marca histórica en eficiencia de zona 2 (la mediana de 6 semanas más alta), pulso a la potencia de la prueba (el más bajo) VO2máx de bici de Garmin (el más alto) y FTP (ahora: tu última prueba de rampa de los últimos 90 días o, si no hay, el mayor de 95 % de tu mejor 20 min y tu mejor 60 min de esos 90 días; mejor: el más alto de todo tu histórico; una prueba de rampa es una salida con «rampa» en el nombre y da el 75 % de tu mejor minuto); % = ahora / mejor (en el pulso, mejor / ahora) y la cifra grande es la media. <b>Prueba de referencia</b>: 30 min fijos a una potencia que no cambia (la primera vez, el 70 % del FTP redondeado a 10 W; se cambia en Ajustes). La app la propone en un día de zona 2 si la última fue hace 14 días o más. Cuenta cualquier salida en bici con 30 min seguidos con la potencia media a ±3 % y el 85 % de los tramos de 10 s a ±8 %. Se mide el pulso medio de los minutos 10–30 del bloque (ya estabilizado) y su desacople. <b>Año contra año</b>: horas, km (todo menos caminar) y carga acumulados desde el 1 de enero de cada año. <b>Récords personales</b>: de todo el histórico; en el análisis de cada sesión se avisa si bates tu mejor potencia de 5 s, 1, 5, 20 o 60 min.</dd>
+              <dd><b>Curva de potencia</b>: tu mejor potencia media para cada duración (de los resúmenes de Garmin de cada salida en bici) en los últimos 90 días, el último año y todo el histórico. FTP estimado: el mayor de 95 % de tu mejor 20 min y tu mejor 60 min de los últimos 90 días. <b>Tu mejor versión</b>: ahora frente a tu mejor marca histórica en eficiencia de zona 2 (la mediana de 6 semanas más alta), pulso a la potencia de la prueba (el más bajo), VO2máx de bici de Garmin (el más alto) y FTP (ahora: tu última prueba de rampa de los últimos 90 días o, si no hay, el mayor de 95 % de tu mejor 20 min y tu mejor 60 min de esos 90 días; mejor: el más alto de todo tu histórico; una prueba de rampa es una salida con «rampa» en el nombre y da el 75 % de tu mejor minuto); % = ahora / mejor (en el pulso, mejor / ahora) y la cifra grande es la media. <b>Prueba de referencia</b>: 30 min fijos a una potencia que no cambia (la primera vez, el 70 % del FTP redondeado a 10 W; se cambia en Ajustes). La app la propone en un día de zona 2 si la última fue hace 14 días o más. Cuenta cualquier salida en bici con 30 min seguidos con la potencia media a ±3 % y el 85 % de los tramos de 10 s a ±8 %. Se mide el pulso medio de los minutos 10–30 del bloque (ya estabilizado) y su desacople. <b>Año contra año</b>: horas, km (todo menos caminar) y carga acumulados desde el 1 de enero de cada año; y tu forma física (la misma de «Hoy») de ese mismo día en cada año, sin acumular. <b>Récords personales</b>: de todo el histórico; en el análisis de cada sesión se avisa si bates tu mejor potencia de 5 s, 1, 5, 20 o 60 min.</dd>
               <dt>Cómo te sentiste</dt>
               <dd>Tras cada actividad puedes anotar el esfuerzo percibido (1–10), si notaste molestias y una nota. Cuenta como una señal del cuerpo: si una sesión de zona 2 o suave te costó un 8 o más, al día siguiente toca rodaje suave; si anotas molestias, durante 2 días el entreno va sin intensidad y sin impacto (nada de carrera; en cinta, caminando). En el análisis, un 7 o más en zona 2 o suave se marca como posible fatiga.</dd>
               <dt>La semana y los avisos</dt>
@@ -1316,16 +1316,24 @@ function drawStats(){
   else { $('#testChart').innerHTML = ''; $('#testLegend').innerHTML = ''; }
   const y = S.stats.years;
   if (y && y.years.length){
-    const k = S.yearKey || 'h', unit = {h:'h', km:'km', c:''}[k], cur = S.status.today.slice(0, 4);
+    const k = S.yearKey || 'h', unit = {h:'h', km:'km', c:'', f:''}[k], cur = S.status.today.slice(0, 4);
     const palette = ['var(--c5)', 'var(--c4)', 'var(--c3)', 'var(--muted)', 'var(--trend)', 'var(--accent)'];
     const ys = y.years.slice(-6);
     const defs = ys.map((yr, i) => ({key: k + yr, type:'line', label: String(yr), color: String(yr) === cur ? 'var(--accent)' : i === ys.length - 2 ? 'var(--trend)' : palette[i % 4], width: String(yr) === cur ? 3 : 1.6}));
-    drawMulti($('#yearChart'), y.rows, defs, {legend:'#yearLegend', dec: k === 'h' ? 1 : 0, unit});
+    drawMulti($('#yearChart'), y.rows, defs, {legend:'#yearLegend', dec: k === 'h' || k === 'f' ? 1 : 0, unit});
     const now = y.now || {}, mine = now[k + cur];
     const others = ys.filter(yr => String(yr) !== cur).map(yr => [yr, now[k + yr]]).filter(x => x[1] != null);
     const prev = others[others.length - 1], better = others.filter(x => x[1] > mine).length;
     const fmt = v => nf(v, k === 'h' ? 1 : 0) + (unit ? ' ' + unit : '');
-    $('#yearLead').textContent = mine == null ? '' : `A ${dayLong(S.status.today).replace(/^\S+ /, '')}, ${cur} lleva ${fmt(mine)}` +
+    const hoy = dayLong(S.status.today).replace(/^\S+ /, '');
+    if (k === 'f'){
+      const best = others.length ? others.reduce((a, b) => b[1] > a[1] ? b : a) : null;
+      $('#yearLead').textContent = mine == null ? '' : `Forma física hoy, ${hoy}: ${nf(mine)}` +
+        (prev ? `; el ${hoy} de ${prev[0]} tenías ${nf(prev[1])} (${mine >= prev[1] ? '+' : '−'}${nf(Math.abs(mine - prev[1]))}).` : '.') +
+        (!others.length ? '' : better === 0 ? ` Es la mejor de tus ${others.length + 1} años en este día.` :
+          ` Es la ${better + 1}.ª de tus ${others.length + 1} años en este día (la mejor, ${nf(best[1])} en ${best[0]}).`);
+    } else
+    $('#yearLead').textContent = mine == null ? '' : `A ${hoy}, ${cur} lleva ${fmt(mine)}` +
       (prev ? `; ${prev[0]} llevaba ${fmt(prev[1])} (${mine >= prev[1] ? '+' : '−'}${fmt(Math.abs(mine - prev[1]))}).` : '.') +
       (others.length ? ` Es tu ${better + 1}.º mejor año de ${others.length + 1} a estas alturas.` : '');
   }

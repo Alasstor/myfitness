@@ -180,8 +180,10 @@ def tests(acts, streams, watts):
 
 def year_compare(acts, fit_rows, today):
     """Acumulado desde el 1 de enero de horas, km y carga, año a año, sobre el calendario del año en
-    curso (el 29 de febrero se suma al 28). Horas y km: todas las actividades menos caminar."""
+    curso (el 29 de febrero se suma al 28). Horas y km: todas las actividades menos caminar.
+    Forma física (CTL): no se acumula, es la de ese mismo día de cada año."""
     per = {}   # (año, "MM-DD") -> [horas, km, carga]
+    ctl = {}   # (año, "MM-DD") -> forma física de ese día
     for a in acts:
         d = _day(a)
         if not d or _type(a) in WALK:
@@ -195,6 +197,8 @@ def year_compare(acts, fit_rows, today):
         md = d[5:] if d[5:] != "02-29" else "02-28"
         if r.get("load"):
             per.setdefault((int(d[:4]), md), [0.0, 0.0, 0.0])[2] += r["load"]
+        if r.get("ctl") is not None:
+            ctl[(int(d[:4]), md)] = r["ctl"]
     years = sorted({y for y, _ in per})
     cal, d = [], date(today.year, 1, 1)
     while d.year == today.year:
@@ -214,6 +218,8 @@ def year_compare(acts, fit_rows, today):
             row[f"h{y}"] = round(acc[y][0], 1)
             row[f"km{y}"] = round(acc[y][1])
             row[f"c{y}"] = round(acc[y][2])
+            if (y, md) in ctl:
+                row[f"f{y}"] = round(ctl[(y, md)], 1)
         rows.append(row)
     now = next((r for r in rows if r["day"] == today.isoformat()), rows[-1] if rows else {})
     return {"years": years, "rows": rows, "now": now}
