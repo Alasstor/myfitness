@@ -4,7 +4,7 @@ Cada indicador sigue un modelo publicado. Las fuentes están junto a cada funci�
 y en la sección "Cómo se calcula" del panel.
 """
 import math
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 # ---------------------------------------------------------------- carga de cada actividad
 
@@ -279,6 +279,47 @@ def hr_plausible(a):
     return not (hr and hr < 100 and ifac >= 0.65)
 
 
+AFTER_GAP = 2 * 3600        # una sesión que empieza menos de 2 h después de otra…
+AFTER_LOAD = 40            # …con esta carga de Garmin o más, empieza ya con el pulso alto
+
+
+def mark_after_load(acts):
+    """Marca con a["_after"] las actividades hechas justo después de otra(s) con carga.
+
+    El pulso tarda horas en volver a su sitio tras un esfuerzo, así que la segunda sesión va más
+    alta de pulso a los mismos vatios (en el histórico, unas 8 ppm de mediana en bici) y no dice
+    nada de fatiga ni de forma. Marca: empieza menos de 2 h después de acabar otra u otras que
+    suman 40 o más de carga de Garmin. Las sesiones marcadas no se usan para el pulso esperado ni
+    para la eficiencia, pero su carga cuenta igual. acts: actividades tal como las envía Garmin
+    (se modifican). Devuelve la misma lista.
+    """
+    evs = []
+    for a in acts or []:
+        a.pop("_after", None)
+        try:
+            t0 = datetime.fromisoformat((a.get("startTimeLocal") or "")[:19].replace(" ", "T"))
+        except ValueError:
+            continue
+        evs.append((t0, t0 + timedelta(seconds=a.get("elapsedDuration") or a.get("duration") or 0), a))
+    evs.sort(key=lambda e: e[0])
+    for i, (t0, _, a) in enumerate(evs):
+        prev = []
+        for j in range(i - 1, -1, -1):
+            p0, p1, b = evs[j]
+            if (t0 - p0).total_seconds() > 86400:
+                break
+            gap = (t0 - p1).total_seconds()
+            # hasta 5 min de solape por redondeos; más es la misma sesión grabada con dos aparatos
+            if -300 <= gap < AFTER_GAP:
+                prev.append((gap, b))
+        load = sum(b.get("activityTrainingLoad") or 0 for _, b in prev)
+        if load >= AFTER_LOAD:
+            main = max((b for _, b in prev), key=lambda b: b.get("activityTrainingLoad") or 0)
+            a["_after"] = {"load": round(load), "gap_min": max(0, round(min(g for g, _ in prev) / 60)),
+                           "name": main.get("activityName") or ""}
+    return acts
+
+
 def bike_hr_model(acts, today):
     """Relación pulso–potencia de tus últimas semanas de bici, para el pulso de rodillo y bici.
 
@@ -291,7 +332,7 @@ def bike_hr_model(acts, today):
     Mira las últimas 6 semanas; si hay menos de 3 sesiones, o todas a potencias parecidas (menos
     de 20 W entre la más suave y la más fuerte), mira hasta 90 días. Si las sesiones siguen a
     potencias parecidas, usa una pendiente típica de 0,4 ppm/W que pasa por tu media. Con menos
-    de 3 sesiones, devuelve None.
+    de 3 sesiones, devuelve None. No cuentan las hechas justo después de otra (mark_after_load).
     acts: actividades tal como las envía Garmin. today: date o 'AAAA-MM-DD'.
     """
     if isinstance(today, str):
@@ -303,7 +344,7 @@ def bike_hr_model(acts, today):
         for a in acts or []:
             typ = a.get("activityType") or {}
             key = typ.get("typeKey") if isinstance(typ, dict) else str(typ)
-            if sport_group(key) != "Ciclismo":
+            if sport_group(key) != "Ciclismo" or a.get("_after"):
                 continue
             day = (a.get("startTimeLocal") or "")[:10]
             if not day or day < since or day > today.isoformat():
@@ -372,6 +413,7 @@ def bike_hr_check(acts, today):
     esperada a su potencia media. Con 10 ppm o más de diferencia se avisa; con 6–9, «algo».
     Pulso alto para la potencia: fatiga, calor, deshidratación o el inicio de una enfermedad.
     Pulso bajo: puede ser fatiga acumulada (el pulso no sube) o el sensor leyendo mal.
+    Si la sesión se hizo justo después de otra (mark_after_load), el pulso alto no es un aviso.
     Devuelve la lista de la más reciente a la más antigua.
     """
     if isinstance(today, str):
@@ -394,7 +436,10 @@ def bike_hr_check(acts, today):
         if exp is None:
             continue
         diff = round(hr - exp)
-        if diff >= BIKE_CHECK_WARN:
+        after = a.get("_after")
+        if after and diff >= BIKE_CHECK_NOTE:
+            level, text = "info", "pulso alto por la sesión anterior"
+        elif diff >= BIKE_CHECK_WARN:
             level, text = "bad", "pulso alto para esa potencia"
         elif diff >= BIKE_CHECK_NOTE:
             level, text = "warn", "pulso algo alto para esa potencia"
@@ -406,13 +451,19 @@ def bike_hr_check(acts, today):
             level, text = "ok", "pulso normal para esa potencia"
         out.append({"day": day, "start": start, "minutes": round(dur / 60), "power": round(pw),
                     "hr": round(hr), "expected": exp, "diff": diff, "level": level, "text": text,
-                    "n": model["n"]})
+                    "n": model["n"], "after": after})
     out.sort(key=lambda x: x["start"], reverse=True)
     return out
 
 
 def _is_hard(a):
-    return (a.get("te_aer") or 0) >= 4 or (a.get("te_ana") or 0) >= 2.5
+    """¿Sesión dura? Por el efecto de Garmin (aeróbico 4 o más, o anaeróbico 2 o más) o, en bici,
+    por intensidad: IF de 0,88 o más durante 20 min o más. El efecto aeróbico solo no basta: una
+    prueba de rampa al límite es corta y Garmin le da 3,1 (17 de diciembre de 2026)."""
+    if (a.get("te_aer") or 0) >= 4 or (a.get("te_ana") or 0) >= 2:
+        return True
+    return (sport_group(a.get("type")) == "Ciclismo" and (a.get("if") or 0) >= 0.88
+            and (a.get("duration") or 0) >= 1200)
 
 
 def _pace(sec):
@@ -587,7 +638,7 @@ def sport_versions(kind, z, ftp, prof, run_block):
 def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     """Elige el entreno de hoy (o de mañana si hoy ya hay actividad).
 
-    rows: salida de compute(). acts: [{day, duration, type, te_aer, te_ana}].
+    rows: salida de compute(). acts: [{day, duration, type, te_aer, te_ana, if}].
     zones: {z1..z5: suelo de cada zona en ppm}. ftp: vatios.
     Las reglas siguen las guías de VFC del AIS, el modelo forma/fatiga, el ratio
     agudo:crónico y la monotonía de Foster, y lo que mejor te ha funcionado en tu histórico
@@ -787,7 +838,8 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
 
     # Pulso real frente al esperado en tu última sesión de bici (si fue hace 2 días o menos).
     # Solo avisa: no cambia el entreno, porque una sola sesión puede ser calor o el sensor.
-    chk = (prof or {}).get("bike_check") or []
+    # Las hechas justo después de otra sesión no valen: ya empiezan con el pulso alto.
+    chk = [c for c in (prof or {}).get("bike_check") or [] if not c.get("after")]
     if chk and (target - date.fromisoformat(chk[0]["day"])).days <= 2:
         c = chk[0]
         d = date.fromisoformat(c["day"])
@@ -861,10 +913,11 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         run_block = "anotaste molestias hace poco: mejor sin impacto"
     sports = sport_versions(kind, z, ftp, prof or {}, run_block)
     apply_goal(sports, kind, goal)
-    # Prueba de referencia: en un día de zona 2, si la última fue hace 14 días o más (o nunca)
+    # Prueba de referencia: en un día de zona 2, si la última fue hace 14 días o más (o nunca) y
+    # el día anterior no hubo sesión dura (el pulso saldría alterado)
     tst = (prof or {}).get("test") or {}
     tw, tlast = tst.get("watts"), tst.get("last")
-    is_test = bool(kind == "aerobico" and tw and ftp
+    is_test = bool(kind == "aerobico" and tw and ftp and days_since_hard >= 2
                    and (not tlast or (target - date.fromisoformat(tlast)).days >= 14))
     if is_test:
         for v in sports:

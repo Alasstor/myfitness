@@ -1039,7 +1039,7 @@ def fitness_data():
     if _FIT_CACHE["key"] == key:
         con.close()
         return _FIT_CACHE["val"]
-    acts = [json.loads(j) for (j,) in con.execute("SELECT json FROM activities ORDER BY day")]
+    acts = forma.mark_after_load([json.loads(j) for (j,) in con.execute("SELECT json FROM activities ORDER BY day")])
     con.close()
 
     st = get_settings()
@@ -1143,7 +1143,8 @@ def fitness_data():
         typ = a.get("activityType") or {}
         info.append({"day": day, "type": typ.get("typeKey") if isinstance(typ, dict) else str(typ),
                      "duration": dur, "distance": a.get("distance"), "load": t,
-                     "te_aer": a.get("aerobicTrainingEffect"), "te_ana": a.get("anaerobicTrainingEffect")})
+                     "te_aer": a.get("aerobicTrainingEffect"), "te_ana": a.get("anaerobicTrainingEffect"),
+                     "if": a.get("intensityFactor")})
 
     starts = [d for d in [min(loads) if loads else None, rhr_days[0] if rhr_days else None,
                           min(hrv) if hrv else None] if d]
@@ -1445,7 +1446,8 @@ def sessions_data():
         return _SES_CACHE["val"]
     since = date.today() - timedelta(days=STREAM_DAYS)
     ctx_since = (since - timedelta(days=120)).isoformat()
-    acts = [json.loads(j) for (j,) in con.execute("SELECT json FROM activities WHERE day >= ? ORDER BY day", (ctx_since,))]
+    acts = forma.mark_after_load([json.loads(j) for (j,) in
+                                  con.execute("SELECT json FROM activities WHERE day >= ? ORDER BY day", (ctx_since,))])
     streams = {i: json.loads(j) for i, j in con.execute("SELECT id, json FROM streams WHERE status='ok' AND day >= ?",
                                                         (since.isoformat(),))}
     plans = {d: json.loads(j) for d, j in con.execute("SELECT day, json FROM plans")}
@@ -1508,7 +1510,7 @@ def evolution(start, end):
     """Gráficas de «¿Sube la forma de verdad?»: eficiencia, pulso a potencia fija y desacople."""
     f = fitness_data()
     con = db()
-    acts = [json.loads(j) for (j,) in con.execute("SELECT json FROM activities ORDER BY day")]
+    acts = forma.mark_after_load([json.loads(j) for (j,) in con.execute("SELECT json FROM activities ORDER BY day")])
     con.close()
     first = min(((a.get("startTimeLocal") or "")[:10] for a in acts if a.get("startTimeLocal")), default=end)
     start = max(start, first)
@@ -1529,7 +1531,7 @@ def stats_data():
     if _STATS_CACHE["key"] == key:
         return _STATS_CACHE["val"]
     con = db()
-    acts = [json.loads(j) for (j,) in con.execute("SELECT json FROM activities ORDER BY day")]
+    acts = forma.mark_after_load([json.loads(j) for (j,) in con.execute("SELECT json FROM activities ORDER BY day")])
     streams = {i: json.loads(j) for i, j in con.execute("SELECT id, json FROM streams WHERE status='ok'")}
     con.close()
     today = date.today()

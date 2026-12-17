@@ -391,10 +391,12 @@ def analyze_day(day, acts, streams, plan, ctx):
             if exp is not None and dur >= 1200:
                 x["hr_expected"] = exp
                 x["hr_diff"] = round(a["averageHR"] - exp)
+                if a.get("_after"):
+                    x["after"] = a["_after"]
             ef = pw / a["averageHR"]
             x["ef"] = round(ef, 2)
             ifac = a.get("intensityFactor")
-            if ifac and 0.55 <= ifac <= 0.8 and dur >= 1800:
+            if ifac and 0.55 <= ifac <= 0.8 and dur >= 1800 and not a.get("_after"):
                 since = (day_d - timedelta(days=90)).isoformat()
                 prev = [_ef(b) for b in ctx["all_acts"]
                         if since <= (b.get("startTimeLocal") or "")[:10] < day and _bike_z2(b)]
@@ -506,7 +508,10 @@ def analyze_day(day, acts, streams, plan, ctx):
             x["items"].append(("ok", "Tiempo por zonas de pulso: " + " · ".join(parts) + "."))
         if "hr_diff" in x:
             d = x["hr_diff"]
-            if d >= 10:
+            if x.get("after") and d >= 6:
+                x["items"].append(("ok", f"Pulso medio {x['hr']} ppm a {x['power']} W, {d} más de lo habitual ({x['hr_expected']} ppm): "
+                                         "es normal, porque venías de otra sesión y empezaste con el pulso ya alto. No cuenta como señal de fatiga."))
+            elif d >= 10:
                 x["items"].append(("bad", f"Pulso medio {x['hr']} ppm: {d} más de lo normal para ti a {x['power']} W (sueles ir a {x['hr_expected']} ppm)."))
             elif d <= -10:
                 x["items"].append(("ok", f"Pulso medio {x['hr']} ppm: {-d} menos de lo normal para ti a {x['power']} W (sueles ir a {x['hr_expected']} ppm). "
@@ -613,10 +618,11 @@ EVO_MIN = 3              # sesiones mínimas en la ventana para dar media
 
 def _bike_z2(a):
     """Sesión de bici de zona 2 apta para la eficiencia: IF 0,55–0,80, 30 min o más, pulso y potencia
-    creíbles (forma.hr_plausible: descarta el pulso de un sensor que falla)."""
+    creíbles (forma.hr_plausible: descarta el pulso de un sensor que falla) y que no se hiciera justo
+    después de otra sesión (forma.mark_after_load: el pulso ya empieza alto)."""
     ifac = a.get("intensityFactor") or 0
     return (forma.sport_group(_type(a)) == "Ciclismo" and a.get("averageHR") and a.get("avgPower")
-            and 0.55 <= ifac <= 0.8 and (a.get("duration") or 0) >= 1800 and forma.hr_plausible(a))
+            and not a.get("_after") and 0.55 <= ifac <= 0.8 and (a.get("duration") or 0) >= 1800 and forma.hr_plausible(a))
 
 
 def _ef(a):
