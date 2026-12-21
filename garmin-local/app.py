@@ -1467,13 +1467,24 @@ def fitness_data():
     return val
 
 
+def best_marks(rows):
+    """Mejor valor de todo el histórico y su día: la referencia de las tarjetas de «Cómo estás»."""
+    out = {}
+    for k in ("ctl", "vo2_run", "vo2_bike"):
+        r = max((r for r in rows if r.get(k)), key=lambda r: r[k], default=None)
+        if r:
+            out[k] = {"v": r[k], "day": r["day"]}
+    return out
+
+
 def fitness(start, end):
     f = fitness_data()
     rows = [r for r in f["rows"] if start <= r["day"] <= end]
     acts = [a for a in f["acts"] if start <= a["day"] <= end]
     return {"rows": rows, "readiness": f["readiness"], "params": f["params"],
             "reliable_from": f["reliable_from"], "weeks": forma.weekly(acts),
-            "today": f["rows"][-1] if f["rows"] else None, "plan": f.get("plan")}
+            "today": f["rows"][-1] if f["rows"] else None, "plan": f.get("plan"),
+            "recent": f["rows"][-15:], "marks": best_marks(f["rows"])}
 
 
 def all_fields():

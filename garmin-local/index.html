@@ -127,7 +127,8 @@ input[type=checkbox]{accent-color:var(--accent)}
 .update-bar a.btn.primary{color:var(--bg)}
 
 /* ---------- HOY */
-.today{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:28px;align-items:start}
+.today[data-pane]{display:flex;flex-direction:column;gap:28px;margin-bottom:22px}
+.today[data-pane] > .status{order:-1}
 .plan{display:flex;flex-direction:column;gap:16px;--zc:var(--z2)}
 .plan.card{background:none;border:0;padding:0;border-radius:0}
 .plan.k-descanso{--zc:var(--z1)}.plan.k-recuperacion,.plan.k-suave{--zc:var(--z1)}
@@ -179,16 +180,56 @@ input[type=checkbox]{accent-color:var(--accent)}
 .plan-note{margin:0;font-size:15px;color:var(--warn);font-weight:600}
 .warmup{font-size:14px;color:var(--warn);margin:0}
 
-.status{position:sticky;top:76px;display:flex;flex-direction:column;gap:10px}
+.status{display:flex;flex-direction:column;gap:10px}
 .status .pane-title{font-size:15px;font-stretch:88%;font-weight:700;color:var(--muted);margin:0}
-.ind{grid-template-columns:repeat(6,minmax(0,1fr))}
-.ind > div{grid-column:span 3}
-.ind > div:nth-child(-n+3){grid-column:span 2}
-.ind > div:nth-child(n+4):last-child:nth-child(even){grid-column:1/-1}
-.ind .val{font-size:34px;line-height:1.05;font-weight:700;font-stretch:62%;font-variant-numeric:tabular-nums;margin-top:4px}
-.ind > div:nth-child(-n+3) .val{font-size:46px}
-.ind .val small{font-size:15px;font-weight:600;font-stretch:88%;color:var(--muted);margin-left:3px}
-.ind .meta{font-size:13px;color:var(--muted);line-height:1.35}
+.gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:10px;align-items:start;margin-top:8px}
+.gg-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;scroll-margin-top:90px}
+.gg-card.warn{border-color:var(--warn)}.gg-card.bad{border-color:var(--bad)}
+.gg-card > summary{display:block;cursor:pointer;list-style:none;padding:11px 14px 12px;border-radius:12px}
+.gg-card > summary::-webkit-details-marker{display:none}
+.gg-card > summary:hover{background:var(--surface-2)}
+.gg-top{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+.gg-name{font-size:15px;font-weight:700;font-stretch:88%}
+.gg-top .chip{margin:0 0 0 auto}
+.gg-val{font-size:32px;line-height:1.05;font-weight:700;font-stretch:62%;font-variant-numeric:tabular-nums}
+.gg-val small{font-size:14px;font-weight:600;font-stretch:88%;color:var(--muted);margin-left:3px}
+.gg-card.ok .gg-val,.gg-card.info .gg-val{font-size:24px}
+.gg-text{margin:4px 0 0;font-size:14px;line-height:1.4;color:var(--muted)}
+.gg-text b{color:var(--ink)}
+.gg-more{padding:0 14px 12px;font-size:14px;line-height:1.45}
+.gg-more p{margin:8px 0 0}
+.gg-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 0;font-size:13px;color:var(--muted)}
+.gg-legend span{display:inline-flex;align-items:center;gap:6px}
+.scale{position:relative;margin:9px 0 0;padding-bottom:18px}
+.scale-bar{display:flex;gap:2px;height:8px}
+.scale-bar i{display:block;border-radius:2px;background:var(--line)}
+.scale-bar i.ok{background:var(--ok)}.scale-bar i.warn{background:var(--warn)}.scale-bar i.bad{background:var(--bad)}
+.mk{position:absolute;top:-4px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 2px var(--surface)}
+.mk-old{position:absolute;top:-1px;width:10px;height:10px;margin-left:-5px;border-radius:50%;border:2px solid var(--ink);background:var(--surface)}
+.gg-legend .mk,.gg-legend .mk-old{position:static;margin:0;box-shadow:none;display:inline-block}
+.scale em{position:absolute;top:11px;transform:translateX(-50%);font-style:normal;font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.scale em.l{transform:none}.scale em.r{transform:translateX(-100%)}
+
+/* Cabecera de Hoy: forma, objetivo de la semana y recuento de indicadores */
+.hero{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:14px 28px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.hero .label{font-size:15px;font-weight:700;color:var(--ink)}
+.hero-big{font-size:64px;line-height:.95;font-weight:700;font-stretch:62%;font-variant-numeric:tabular-nums;margin:4px 0 2px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.hero-big span{font-size:16px;font-weight:700;font-stretch:88%;letter-spacing:0}
+.hero p{margin:0;font-size:14px;color:var(--muted)}
+.hero p b{color:var(--ink)}
+.hero .ok{color:var(--ok)}.hero .warn{color:var(--warn)}
+.goal-nums{display:flex;gap:4px 26px;flex-wrap:wrap;margin:4px 0 0}
+.goal-nums div{display:flex;flex-direction:column}
+.goal-nums b{font-size:30px;line-height:1.1;font-weight:700;font-stretch:62%;font-variant-numeric:tabular-nums}
+.goal-nums small{font-size:17px;font-weight:600;color:var(--muted)}
+.goal-nums span{font-size:13px;color:var(--muted)}
+.goal-track{position:relative;margin:12px 0 8px}
+.goal-track .progress{height:12px;margin:0}
+.goal-track u{position:absolute;top:-4px;height:20px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--ink)}
+.tally{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:15px}
+.tally button{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:5px 12px;cursor:pointer;font-size:14px;font-weight:600}
+.tally button:hover{border-color:var(--ink)}
+.tally button.warn{color:var(--warn);border-color:var(--warn)}.tally button.bad{color:var(--bad);border-color:var(--bad)}
 
 /* ---------- TENDENCIAS y DATOS */
 .rangebar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -335,7 +376,6 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 .toast.bad{background:var(--bad);color:#fff}
 
 @media (max-width:1000px){
-  .today{grid-template-columns:minmax(0,1fr)}
   .status{position:static}
   .trends{grid-template-columns:minmax(0,1fr)}
 }
@@ -358,9 +398,9 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   .plan-nums{grid-template-columns:repeat(2,minmax(0,1fr))}
   .plan-nums > div:nth-child(3):last-child{grid-column:1/-1}
   .plan-nums b{font-size:34px}
-  .ind > div:nth-child(-n+3) .val{font-size:38px}
-  .ind .val{font-size:30px}
-  .ind > div{padding:10px 12px 12px}
+  .today[data-pane] > .status{order:0}
+  .hero{grid-template-columns:minmax(0,1fr)}
+  .hero-big{font-size:54px}
   .rangebar{position:sticky;top:55px;z-index:5;background:var(--bg);margin:-16px -16px 0;padding:10px 16px;border-bottom:1px solid var(--line)}
   .rangebar .seg{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}
   .rangebar .dates{display:none}
@@ -497,6 +537,16 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
         <section class="card glance" data-pane="hoy" id="glance" hidden>
           <p class="glance-state" id="glanceState"></p>
           <p class="glance-alert" id="glanceAlert" hidden></p>
+          <div class="hero" id="hero">
+            <div id="heroForm"></div>
+            <div id="planGoal" hidden>
+              <span class="label" id="goalTitle">Objetivo de la semana</span>
+              <div class="goal-nums" id="goalLine"></div>
+              <div class="goal-track"><div class="progress"><div id="goalBar"></div></div><u id="goalPace"></u></div>
+              <p id="goalNote"></p>
+            </div>
+          </div>
+          <div class="tally" id="tally"></div>
           <div class="week-head">
             <span class="label" id="weekTitle">Esta semana</span>
             <span class="week-nav"><button class="btn small" id="weekPrev" aria-label="Semana anterior">‹</button><button class="btn small" id="weekNext" aria-label="Semana siguiente">›</button></span>
@@ -535,12 +585,6 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
             </div>
             <p class="plan-rest" id="planRest" hidden></p>
             <p class="warmup" id="warmup" hidden></p>
-            <div class="goal" id="planGoal" hidden>
-              <span class="label" id="goalTitle">Objetivo de la semana</span>
-              <p class="goal-line" id="goalLine"></p>
-              <div class="progress"><div id="goalBar"></div></div>
-              <p class="note" id="goalNote"></p>
-            </div>
             <div class="bike-check" id="bikeCheck" hidden>
               <span class="label">Tu pulso en bici frente al esperado</span>
               <div class="table-wrap"><table>
@@ -554,7 +598,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
           <section class="status">
             <details id="statusMore" open>
               <summary class="pane-title">Cómo estás</summary>
-              <div class="fields ind" id="ind"></div>
+              <p class="gg-legend"><span><i class="mk"></i>hoy</span><span><i class="mk-old"></i>hace 7 días</span><span>Toca un dato para saber qué es y cómo moverlo</span></p>
+              <div class="gg" id="ind"></div>
             </details>
           </section>
         </div>
@@ -705,6 +750,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
               <dd>Forma física de ayer menos fatiga de ayer, expresada en % de la forma física. Zonas de Joe Friel en porcentaje, como en intervals.icu: menos de −30 % riesgo alto, −30 a −10 % carga productiva, −10 a +5 % neutra, +5 a +20 % fresco, más de +20 % pérdida de forma. Son orientativas, no ciencia exacta.</dd>
               <dt>Ratio agudo:crónico</dt>
               <dd>Media exponencial de 7 días entre la de 28 días, con <code>λ = 2/(N+1)</code>. La "zona óptima" de 0,8 a 1,3 no se ha confirmado en estudios posteriores; solo se avisa por encima de 1,5, donde sí aumentan las lesiones.</dd>
+              <dt>Tarjetas de «Cómo estás»</dt>
+              <dd>Cada una compara el valor de hoy con su referencia y con el de hace 7 días. <b>A vigilar</b>: frescura por debajo de −25 % o por encima de +20 %, VFC en el 20 % más bajo de tu rango, pulso en reposo a más de 0,6 desviaciones de tu media, sueño de menos de 7 h, monotonía de más de 1,5. <b>Fuera</b>: frescura por debajo de −30 %, VFC por debajo de tu rango, pulso en reposo a más de 1 desviación, sueño de menos de 6 h, monotonía de más de 2, ratio de más de 1,5. Los avisos de «a vigilar» son márgenes puestos por esta aplicación, no límites médicos. Mientras no hayas entrenado hoy, forma, fatiga, ratio y monotonía son las del cierre de ayer. Solo cambian lo que ves: el entreno propuesto sigue sus propias reglas.</dd>
               <dt>Monotonía y tensión</dt>
               <dd>De Foster: monotonía = media de la carga diaria de 7 días / su desviación típica; tensión = carga semanal × monotonía. Monotonía alta significa entrenar siempre parecido, sin días suaves.</dd>
               <dt>VFC</dt>
@@ -1074,6 +1121,143 @@ function formZone(v){
   if (v < -30) return ['Riesgo alto','bad']; if (v < -10) return ['Carga productiva','ok'];
   if (v < 5) return ['Zona neutra','ok']; if (v <= 20) return ['Fresco','ok']; return ['Perdiendo forma','warn'];
 }
+// ---------- tarjetas con contexto: dónde estás, cuál es el límite y hacia dónde vas
+// Barra con zonas [hasta, clase], marcas [valor, texto], hoy y hace 7 días. Fuera de escala se queda en el borde.
+function scaleBar(lo, hi, zones, ticks, now, prev, alt){
+  const x = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  let from = lo;
+  const bar = zones.map(([to, cls]) => { const w = x(to) - x(from); from = to; return w > 0 ? `<i class="${cls}" style="flex:${w.toFixed(2)} 1 0"></i>` : ''; }).join('');
+  const tk = ticks.map(([v, t]) => { const q = x(v); return `<em class="${q < 6 ? 'l' : q > 94 ? 'r' : ''}" style="left:${q.toFixed(1)}%">${esc(t)}</em>`; }).join('');
+  return `<div class="scale" role="img" aria-label="${esc(alt)}"><div class="scale-bar">${bar}</div>${prev == null ? '' : `<span class="mk-old" style="left:${x(prev).toFixed(1)}%"></span>`}<span class="mk" style="left:${x(now).toFixed(1)}%"></span>${tk}</div>`;
+}
+// Frase de tendencia. gap = margen hasta el límite (negativo = ya fuera), hoy y hace 7 días.
+function trendText(gap, gap7, eps, prevTxt){
+  if (gap7 == null) return 'Sin dato de hace 7 días para comparar.';
+  const d = gap - gap7;
+  if (Math.abs(d) < eps) return `Casi igual que hace 7 días (${prevTxt}).`;
+  if (gap < 0) return d < 0 ? `<b>Alejándote del nivel bueno</b>: hace 7 días, ${prevTxt}.` : `<b>Volviendo hacia el límite</b>: hace 7 días, ${prevTxt}.`;
+  return d < 0 ? `<b>Te acercas al límite</b>: hace 7 días, ${prevTxt}.` : `<b>Te alejas del límite</b>: hace 7 días, ${prevTxt}.`;
+}
+function gauges(f){
+  const rows = f.recent || f.rows, today = S.status.today, by = Object.fromEntries(rows.map(r => [r.day, r])), out = [];
+  // la carga de hoy no cuenta hasta que entrenas: mientras tanto, valores al cierre de ayer
+  const t = by[today], closed = t && !t.load ? rows.filter(r => r.day < today) : rows;
+  const get = (key, src=rows, back=1) => { const r = lastWith(src, key, back); if (!r) return null; const o = by[addDays(r.day, -7)]; return {r, v: r[key], p: o ? o[key] ?? null : null, o}; };
+  const add = (key, name, g, unit, dec, x) => { if (g) out.push({key, name, v: g.v, unit, dec, ...x}); };
+  const near = (bad, watch) => bad ? 'bad' : watch ? 'warn' : 'ok';
+  let g = get('form');
+  if (g){
+    const v = g.v, z = formZone(v), low = v < 5, gap = low ? v + 30 : 20 - v;
+    const lv = v < -30 ? 'bad' : v < -25 || v > 20 ? 'warn' : 'ok';
+    add('form', 'Frescura', g, '%', 0, {level: lv, chip: lv === 'warn' && v < 0 ? 'Cerca del límite' : z[0],
+      bar: scaleBar(-45, 35, [[-30,'bad'],[-10,'ok'],[5,''],[20,''],[35,'warn']], [[-30,'−30'],[-10,'−10'],[5,'+5'],[20,'+20']], v, g.p, `Frescura ${nf(v)} %, zona productiva de −30 a −10`),
+      text: `Límite: ${low ? '−30' : '+20'} %. ` + trendText(gap, g.p == null ? null : (low ? g.p + 30 : 20 - g.p), 2, nf(g.p) + ' %'),
+      what: 'Diferencia entre tu forma física y tu fatiga. Negativa: estás cargando. Positiva: estás descansado.',
+      from: 'Zonas orientativas de Joe Friel: de −30 a −10 % es donde se suele ganar forma; por debajo de −30 % sube el riesgo; por encima de +20 % se empieza a perder.',
+      how: 'Baja entrenando más y sube con días suaves o de descanso.'});
+  }
+  g = get('hrv7', rows, 4);
+  if (g && g.r.hrv_lo != null){
+    const {hrv_lo: lo, hrv_hi: hi} = g.r, w = hi - lo, out1 = g.v < lo, close = !out1 && g.v < lo + w * .2;
+    add('hrv', 'VFC, media de 7 días', g, 'ms', 0, {level: near(out1, close), chip: out1 ? 'Por debajo' : close ? 'Cerca del límite' : g.v > hi ? 'Por encima' : 'En tu rango',
+      bar: scaleBar(lo - w, hi + w, [[lo,'warn'],[hi,'ok'],[hi + w,'']], [[lo, nf(lo)],[hi, nf(hi)]], g.v, g.p, `VFC ${nf(g.v)} ms, rango normal ${nf(lo)} a ${nf(hi)}`),
+      text: `Tu rango: ${nf(lo)}–${nf(hi)} ms. ` + trendText(g.v - lo, g.p == null || g.o.hrv_lo == null ? null : g.p - g.o.hrv_lo, 1, nf(g.p) + ' ms'),
+      what: 'Variabilidad de tu pulso mientras duermes. Es una señal de cómo recuperas.',
+      from: 'Tu propio rango normal: media de 60 días ± media desviación típica. No se compara con otras personas.',
+      how: 'Suele caer con poco sueño, alcohol, enfermedad o carga acumulada; se recupera durmiendo y con días suaves.'});
+  }
+  g = get('rhr7', rows, 4);
+  if (g && g.r.rhr_base != null && g.r.rhr_sd){
+    const b = g.r.rhr_base, sd = g.r.rhr_sd, lim = b + sd, o = g.o, out1 = g.v > lim, close = !out1 && g.v > b + sd * .6;
+    add('rhr', 'Pulso en reposo, 7 días', g, 'ppm', 0, {level: near(out1, close), chip: out1 ? 'Más alto de lo normal' : close ? 'Cerca del límite' : 'Normal',
+      bar: scaleBar(b - 3 * sd, b + 3 * sd, [[lim,'ok'],[b + 3 * sd,'warn']], [[b, nf(b)],[lim, nf(lim)]], g.v, g.p, `Pulso en reposo ${nf(g.v)} ppm, límite ${nf(lim)}`),
+      text: `Límite: ${nf(lim)} ppm. ` + trendText(lim - g.v, g.p == null || o.rhr_sd == null ? null : o.rhr_base + o.rhr_sd - g.p, .7, nf(g.p) + ' ppm'),
+      what: 'Tu pulso más bajo en calma. Si sube varios días, el cuerpo está gastando más en recuperarse.',
+      from: 'Tu media de 60 días más una desviación típica.',
+      how: 'Sube con cansancio, calor, alcohol o enfermedad; baja al descansar y, a la larga, al mejorar la forma.'});
+  }
+  g = get('sleep7', rows, 4);
+  if (g){
+    const v = g.v;
+    add('sleep', 'Sueño, media de 7 días', g, 'h', 1, {level: near(v < 6, v < 7), chip: v < 6 ? 'Muy corto' : v < 7 ? 'Corto' : v > 9 ? 'Más de lo habitual' : 'Bien',
+      bar: scaleBar(5, 10, [[6,'bad'],[7,'warn'],[9,'ok'],[10,'']], [[6,'6'],[7,'7'],[9,'9']], v, g.p, `Sueño ${nf(v, 1)} horas, recomendado de 7 a 9`),
+      text: 'Mínimo: 7 h. ' + trendText(v - 7, g.p == null ? null : g.p - 7, .15, nf(g.p, 1) + ' h'),
+      what: 'Horas dormidas de media por noche en los últimos 7 días.',
+      from: 'De 7 a 9 horas es la recomendación de la National Sleep Foundation para adultos de 26 a 64 años.',
+      how: 'Una noche mala apenas la mueve; dos o tres seguidas, sí.'});
+  }
+  g = get('mono', closed);
+  if (g){
+    const v = g.v;
+    add('mono', 'Monotonía', g, '', 2, {level: near(v > 2, v > 1.5), chip: v > 2 ? 'Semana muy igual' : v > 1.5 ? 'Cerca del límite' : 'Variada',
+      bar: scaleBar(.5, 3, [[1.5,'ok'],[2,'warn'],[3,'bad']], [[1.5,'1,5'],[2,'2']], v, g.p, `Monotonía ${nf(v, 2)}, límite 2`),
+      text: 'Límite: 2. ' + trendText(2 - v, g.p == null ? null : 2 - g.p, .1, nf(g.p, 2)),
+      what: 'Lo parecidos que son tus días. Alta: todos los días la misma carga, sin alternar duros y suaves.',
+      from: 'Índice de Foster; por encima de 2 se considera alta. Sola no te manda descansar: el entreno propuesto no baja por esto.',
+      how: 'Baja con un día muy suave o libre entre los duros, aunque la semana sume lo mismo.'});
+  }
+  g = get('acwr', closed);
+  if (g){
+    const v = g.v;
+    add('acwr', 'Ratio agudo:crónico', g, '', 2, {level: v > 1.5 ? 'bad' : 'ok', chip: v > 1.5 ? 'Subida brusca' : v < .8 ? 'Carga bajando' : 'Progresión normal',
+      bar: scaleBar(.4, 2, [[1.5,'ok'],[2,'bad']], [[1,'1 = como siempre'],[1.5,'1,5']], v, g.p, `Ratio ${nf(v, 2)}, aviso por encima de 1,5`),
+      text: 'Aviso a partir de 1,5. ' + trendText(1.5 - v, g.p == null ? null : 1.5 - g.p, .1, nf(g.p, 2)),
+      what: 'Tu carga de los últimos 7 días comparada con la de los últimos 28.',
+      from: 'Solo se avisa por encima de 1,5. La «zona óptima» de 0,8 a 1,3 no está bien demostrada, por eso no se marca.',
+      how: 'Sube si aumentas la carga de golpe; baja si aflojas la semana.'});
+  }
+  for (const [key, name] of [['vo2_bike','VO2máx bici'], ['vo2_run','VO2máx carrera']]){
+    g = get(key); const m = (f.marks || {})[key];
+    if (!g || !m) continue;
+    const pct = g.v / m.v * 100, d = g.p == null ? null : g.v - g.p, lo = Math.min(m.v * .6, g.v, g.p ?? g.v), when = m.day.slice(0, 7).split('-').reverse().join('/');
+    add(key, name, g, 'ml/kg/min', 0, {level: 'info', chip: `${nf(pct)} % de tu mejor`,
+      bar: scaleBar(lo, m.v, [[g.v,'ok'],[m.v,'']], [[m.v, `tu mejor: ${nf(m.v)} (${when})`]], g.v, g.p, `${name} ${nf(g.v)}, mejor marca ${nf(m.v)}`),
+      text: d == null ? 'Sin dato de hace 7 días para comparar.' : Math.abs(d) < .3 ? 'Igual que hace 7 días.' : d > 0 ? `<b>Te acercas a tu mejor marca</b>: ${sign(d, 1)} en 7 días.` : `<b>Te alejas de tu mejor marca</b>: ${sign(d, 1)} en 7 días.`,
+      what: 'El oxígeno que puedes usar a tope, según Garmin. Es una estimación, no una prueba de laboratorio.',
+      from: 'Tu mejor valor de todo el histórico. Es una referencia, no un límite, y por eso no lleva semáforo.',
+      how: 'Cambia despacio: mira los meses, no las semanas. Lo suben el volumen constante y las sesiones duras.'});
+  }
+  g = get('atl', closed);
+  if (g && g.r.ctl){
+    const q = (g.v / g.r.ctl - 1) * 100;
+    add('atl', 'Fatiga', g, '', 0, {level: 'info', chip: 'Solo contexto', bar: '',
+      text: `${Math.abs(q) < 3 ? 'Igual que tu forma física' : `Un ${nf(Math.abs(q))} % por ${q > 0 ? 'encima' : 'debajo'} de tu forma física`} (${nf(g.r.ctl)})${g.p != null ? `; hace 7 días, ${nf(g.p)}` : ''}.`,
+      what: 'Tu carga media de la última semana.',
+      from: 'Sola no es buena ni mala, así que no tiene límite. Lo que importa es su diferencia con la forma física: eso es la frescura.',
+      how: 'Sube y baja en pocos días según lo que entrenes.'});
+  }
+  const ord = {bad: 0, warn: 1, ok: 2, info: 3};
+  return out.map((x, i) => [x, i]).sort((a, b) => ord[a[0].level] - ord[b[0].level] || a[1] - b[1]).map(x => x[0]);
+}
+const minus = t => t.replace(/(^|[ (])-(?=\d)/g, '$1−');
+function renderGauges(f){
+  const G = gauges(f), open = new Set([...document.querySelectorAll('#ind details[open]')].map(d => d.dataset.k));
+  $('#ind').innerHTML = G.map(x => `<details class="gg-card ${x.level}" data-k="${x.key}" ${open.has(x.key) ? 'open' : ''}><summary>
+    <div class="gg-top"><span class="gg-name">${x.name}</span><span class="gg-val">${minus(nf(x.v, x.dec))}${x.unit ? `<small>${x.unit}</small>` : ''}</span><span class="chip ${LV[x.level] || ''}">${x.chip}</span></div>
+    ${x.bar}<p class="gg-text">${minus(x.text)}</p></summary>
+    <div class="gg-more"><p><b>Qué es.</b> ${x.what}</p><p><b>De dónde sale la referencia.</b> ${x.from}</p><p><b>Cómo se mueve.</b> ${x.how}</p></div></details>`).join('');
+  const n = l => G.filter(x => x.level === l).length, bad = n('bad'), warn = n('warn'), ok = n('ok');
+  $('#tally').hidden = !(bad + warn + ok);
+  $('#tally').innerHTML = `<span><b>${ok}</b> bien · <b>${warn}</b> a vigilar · <b>${bad}</b> fuera</span>` +
+    G.filter(x => x.level === 'bad' || x.level === 'warn').map(x => `<button type="button" class="${x.level}" data-k="${x.key}">${x.name.split(',')[0]} ${nf(x.v, x.dec)}${x.unit ? ' ' + x.unit : ''}</button>`).join('') +
+    `<button type="button" data-k="">Ver todos</button>`;
+  // forma física, en grande
+  const rows = f.recent || f.rows, g = f.plan && f.plan.goal, t = rows[rows.length - 1], src = t && t.day === S.status.today && !t.load ? rows.slice(0, -1) : rows;
+  const c = lastWith(src, 'ctl', 1), o = c && rows.find(r => r.day === addDays(c.day, -7)), m = (f.marks || {}).ctl;
+  const d = c && o && o.ctl != null ? c.ctl - o.ctl : null;
+  $('#hero').hidden = !c && !g;
+  $('#heroForm').innerHTML = c ? `<span class="label">Tu forma física</span>
+    <div class="hero-big">${nf(c.ctl, 1)}${d == null ? '' : `<span class="${d >= .5 ? 'ok' : d <= -.5 ? 'warn' : ''}">${Math.abs(d) < .5 ? 'estable' : d > 0 ? 'subiendo' : 'bajando'} · ${sign(d, 1)} en 7 días</span>`}</div>
+    ${m ? `<p>${nf(c.ctl / m.v * 100)} % de tu máximo (${nf(m.v)}, ${fdate(m.day)})</p>` : ''}` : '';
+}
+$('#tally').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('#statusMore').open = true;
+  const el = b.dataset.k ? document.querySelector(`#ind [data-k="${b.dataset.k}"]`) : $('#statusMore');
+  if (!el) return;
+  if (b.dataset.k) el.open = true;
+  el.scrollIntoView({behavior: 'smooth', block: b.dataset.k ? 'center' : 'start'});
+};
 function lastWith(rows, key, back=4){ for (let i = rows.length-1; i >= Math.max(0, rows.length-back); i--) if (rows[i][key] != null) return rows[i]; return null; }
 function firstWith(rows, key){ return rows.find(r => r[key] != null) || null; }
 function sign(v, dec=1){ return v == null ? '–' : (v > 0 ? '+' : '') + nf(v, dec); }
@@ -1109,7 +1293,7 @@ function rangeText(r, unit){
 }
 function renderPlan(p){
   const card = $('#plan');
-  card.hidden = !p;
+  card.hidden = !p; if (!p) $('#planGoal').hidden = true;
   S.plan = p;
   if (!p) return;
   card.className = 'card plan k-' + p.kind;
@@ -1190,31 +1374,7 @@ function renderFitness(f){
   if (!w.hidden) w.textContent =`La forma física y la fatiga serán fiables a partir del ${fdate(f.reliable_from)}, cuando haya 6 semanas de actividades. Si descargas más histórico, lo serán ya.`;
   }
 
-  const c = lastWith(rows, 'ctl', 1), c7 = rows.length > 7 ? rows[rows.length - 8] : null;
-  const fo = lastWith(rows, 'form', 1), z = fo && formZone(fo.form);
-  const ac = lastWith(rows, 'acwr', 1);
-  const hv = lastWith(rows, 'hrv7'), rh = lastWith(rows, 'rhr7'), vr = lastWith(rows, 'vo2_run', 1), vb = lastWith(rows, 'vo2_bike', 1), vr0 = firstWith(rows, 'vo2_run'), vb0 = firstWith(rows, 'vo2_bike');
-  const mo = lastWith(rows, 'mono', 1), sl = lastWith(rows, 'sleep7');
-  let hvChip = null;
-  if (hv && hv.hrv_lo != null) hvChip = hv.hrv7 < hv.hrv_lo ? ['Por debajo','warn'] : hv.hrv7 > hv.hrv_hi ? ['Por encima','ok'] : ['En tu rango','ok'];
-  let rhChip = null;
-  if (rh && rh.rhr_base != null && rh.rhr_sd != null) rhChip = rh.rhr7 > rh.rhr_base + rh.rhr_sd ? ['Más alta de lo normal','warn'] : ['Normal','ok'];
-  const acChip = ac ? (ac.acwr > 1.5 ? ['Subida brusca','warn'] : ac.acwr < 0.8 ? ['Carga bajando',''] : ['Progresión normal','ok']) : null;
-  const tile = (label, val, unit, dec, meta, chip) => `<div><span class="label">${label}</span>
-    <div class="val">${nf(val, dec)}${unit ? `<small>${unit}</small>` : ''}</div>
-    <div class="meta">${meta || ''}</div>${chip ? `<span class="chip ${chip[1]}">${chip[0]}</span>` : ''}</div>`;
-  $('#ind').innerHTML = [
-    c && tile('Forma física', c.ctl, '', 0, c7 ? `${sign(c.ctl - c7.ctl, 1)} en 7 días` : ''),
-    c && tile('Fatiga', c.atl, '', 0, 'Carga de la última semana'),
-    fo && tile('Frescura', fo.form, '%', 0, `TSB ${nf(fo.tsb, 0)}`, z),
-    ac && tile('Ratio agudo:crónico', ac.acwr, '', 2, 'Carga 7 días frente a 28', acChip),
-    hv && tile('VFC (7 días)', hv.hrv7, 'ms', 0, hv.hrv_lo != null ? `Rango normal ${nf(hv.hrv_lo,0)}–${nf(hv.hrv_hi,0)}` : 'Calculando rango…', hvChip),
-    rh && tile('FC reposo (7 días)', rh.rhr7, 'ppm', 0, rh.rhr_base != null ? `Media de 60 días: ${nf(rh.rhr_base, 0)}` : '', rhChip),
-    vb && tile('VO2máx bici', vb.vo2_bike, 'ml/kg/min', 0, 'Garmin · ' + (vb0 && vb0.vo2_bike !== vb.vo2_bike ? `${sign(vb.vo2_bike - vb0.vo2_bike, 1)} en el periodo` : 'sin cambios en el periodo')),
-    vr && tile('VO2máx carrera', vr.vo2_run, 'ml/kg/min', 0, 'Garmin · ' + (vr0 && vr0.vo2_run !== vr.vo2_run ? `${sign(vr.vo2_run - vr0.vo2_run, 1)} en el periodo` : 'sin cambios en el periodo')),
-    mo && tile('Monotonía', mo.mono, '', 2, `Tensión semanal ${nf(mo.strain)}`),
-    sl && tile('Sueño (7 días)', sl.sleep7, 'h', 1, 'Media por noche'),
-  ].filter(Boolean).join('');
+  renderGauges(f);
 
   const p = f.params || {};
   $('#params').innerHTML = p.hr_max ? `Valores usados ahora: FC máxima <b>${nf(p.hr_max)}</b> ppm (${esc(p.hr_max_src)}), FC en reposo <b>${nf(p.hr_rest)}</b> ppm (${esc(p.hr_rest_src)}), coeficientes de ${p.sexo === 'm' ? 'mujer' : 'hombre'}. ${nf(p.acts_with_hr)} actividades con pulso usan el TRIMP; ${nf(p.acts_estimated || 0)} sin pulso se estiman (${nf(p.acts_est_tss || 0)} con su TSS de potencia; el resto con la carga de Garmin × ${nf(p.ratio, 3)}), marcadas con ≈ en la tabla${p.acts_without_hr ? `; ${nf(p.acts_without_hr)} no tienen ni pulso ni carga de Garmin y no cuentan` : ''}. Puedes cambiar los valores de FC en Ajustes.`
@@ -1655,7 +1815,7 @@ async function loadWeek(day){
       <span class="wd-plan">${esc(plan)}</span>${done}<span class="wd-bar"><i style="height:${h}%"></i></span></button>`;
   }).join('');
   const g = w.goal;
-  if (g){
+  if (g && !w.is_current){
     const st = {detras:'vas por detrás', en_camino:'vas en camino', delante:'vas por delante', cumplido:'carga cumplida', no_cumplido:'no se alcanzó', futura:''}[g.status] || '';
     $('#weekGoal').innerHTML = `Carga <b>${nf(g.done)}</b> de ${nf(g.week_load)}${g.deload ? ' (semana de descarga)' : ''} · forma física ${nf(g.ctl_start, 1)} → objetivo ${nf(g.ctl_goal, 1)}${g.ctl_now != null && !w.days[0].future ? `, ahora ${nf(g.ctl_now, 1)}` : ''}${st ? ' · ' + st : ''}`;
   } else $('#weekGoal').textContent = 'Toca un día para ver cómo fue.';
@@ -1686,13 +1846,13 @@ function maybeAutoSync(){
     startSync({mode:'update'});
   }
 }
-// Pliegues de Hoy: recuerda si los abres; en pantallas estrechas «Cómo estás» empieza plegado
+// Pliegues de Hoy: recuerda si los abres
 try {
   const pm = localStorage.getItem('planMore'); if (pm === '1') $('#planMore').open = true;
-  const sm = localStorage.getItem('statusMore'); $('#statusMore').open = sm ? sm === '1' : !matchMedia('(max-width: 760px)').matches;
+  const sm = localStorage.getItem('statusMore2'); if (sm === '0') $('#statusMore').open = false;
 } catch(e){}
 $('#planMore').ontoggle = () => { try { localStorage.setItem('planMore', $('#planMore').open ? '1' : '0'); } catch(e){} };
-$('#statusMore').ontoggle = () => { try { localStorage.setItem('statusMore', $('#statusMore').open ? '1' : '0'); } catch(e){} };
+$('#statusMore').ontoggle = () => { try { localStorage.setItem('statusMore2', $('#statusMore').open ? '1' : '0'); } catch(e){} };
 
 // ---------- análisis de sesiones (Hoy y pestaña Sesiones)
 const DOWS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -1831,10 +1991,17 @@ function renderGoal(g){
   $('#planGoal').hidden = !g; if (!g) return;
   const st = {detras: ['warn', 'vas por detrás'], en_camino: ['ok', 'vas en camino'], delante: ['ok', 'vas por delante'], cumplido: ['ok', 'carga de la semana cumplida']}[g.status];
   $('#goalTitle').textContent = g.deload ? 'Objetivo de la semana · descarga' : `Objetivo de la semana · subir la forma ${nf(g.ramp)} puntos`;
-  $('#goalLine').innerHTML = `Forma física <b>${nf(g.ctl_start, 1)}</b> → <b>${nf(g.ctl_goal, 1)}</b> el domingo · carga <b>${nf(g.done)}</b> de ${nf(g.week_load)} · <span class="${st[0]}">${st[1]}</span>`;
+  const left = g.ctl_goal - g.ctl_now;
+  $('#goalLine').innerHTML = `<div><b>${nf(g.ctl_goal, 1)}</b><span>meta de forma el domingo${g.deload ? '' : left > .05 ? ` (te faltan ${nf(left, 1)})` : ' (ya la tienes)'}</span></div>
+    <div><b>${nf(g.done)} <small>de ${nf(g.week_load)}</small></b><span>carga de la semana</span></div>
+    <div><b class="${st[0]}">${st[1].charAt(0).toUpperCase() + st[1].slice(1)}</b><span>${nf(7 - g.days_left)} de 7 días contados</span></div>`;
   $('#goalBar').style.width = Math.min(100, Math.round(g.done / Math.max(1, g.week_load) * 100)) + '%';
+  const pace = (7 - g.days_left) / 7 * 100;
+  $('#goalPace').hidden = !(pace > 0); $('#goalPace').style.left = pace + '%';
+  $('#goalPace').title = `A estas alturas tocaban ${nf(g.week_load * pace / 100)}`;
   $('#goalNote').textContent = g.status === 'cumplido' ? 'Lo que hagas de más esta semana suma, pero no hace falta.'
     : `Faltan ${nf(g.need)} de carga en ${nf(g.days_left)} ${g.days_left === 1 ? 'día' : 'días'} (unos ${nf(g.per_day)} al día; la media de la semana es ${nf(g.avg_day)}).`
+      + (pace > 0 ? ` La raya marca lo que tocaba a estas alturas: ${nf(g.week_load * pace / 100)}.` : '')
       + (g.deload ? ' Semana más ligera tras 3 semanas subiendo, para asimilar.' : '');
 }
 // Qué hay descargado de esta noche: así se sabe si el entreno usa los datos de hoy

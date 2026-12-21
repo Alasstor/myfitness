@@ -27,6 +27,8 @@ QUÉ TIENE
   FC en reposo, VO2máx de Garmin (carrera y bici, leído del archivo de cada
   actividad) y volumen semanal por deporte. En el panel, "Cómo se
   calcula cada indicador" explica cada fórmula. Pon tu FC máxima real en Ajustes si la sabes.
+- Arriba en Hoy: tu forma, el objetivo de la semana y cuántos datos van bien, a vigilar o
+  fuera. En "Cómo estás", cada dato con su límite y si te acercas o te alejas.
 - Métricas diarias: pasos, distancia, FC en reposo, VFC, sueño y su puntuación, estrés,
   Body Battery, calorías activas y peso, con media del periodo y último valor.
 - Gráfica de cualquier dato que envíe Garmin, con media de 7 días.
