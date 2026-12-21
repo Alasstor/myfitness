@@ -1263,6 +1263,34 @@ def send_workout(body):
 _FIT_CACHE = {"key": None, "val": None}
 
 
+def recent_drift(acts, days=3):
+    """{día: desacople o deriva de pulso más alto (%)} de los últimos días. No cuentan las sesiones
+    duras (el pulso sube por las series) ni las hechas justo después de otra (ya empieza alto)."""
+    since = (date.today() - timedelta(days=days)).isoformat()
+    con = db()
+    streams = {i: json.loads(j) for i, j in con.execute("SELECT id, json FROM streams WHERE status='ok' AND day >= ?", (since,))}
+    con.close()
+    out = {}
+    for a in acts:
+        day, s = (a.get("startTimeLocal") or "")[:10], streams.get(a.get("activityId"))
+        t = (a.get("activityType") or {}).get("typeKey")
+        if day < since or not s or a.get("_after") or forma._is_hard({
+                "type": t, "duration": a.get("duration"), "if": a.get("intensityFactor"),
+                "te_aer": a.get("aerobicTrainingEffect"), "te_ana": a.get("anaerobicTrainingEffect")}):
+            continue
+        if forma.sport_group(t) == "Ciclismo":
+            d = sesion.decoupling(s, "power")
+        elif t in ("running", "street_running", "trail_running", "track_running"):
+            d = sesion.decoupling(s, "speed")
+        elif t in ("elliptical", "indoor_cardio", "treadmill_running"):
+            d = sesion.hr_drift(s)
+        else:
+            d = None
+        if d is not None:
+            out[day] = max(d, out.get(day, d))
+    return out
+
+
 def fitness_data():
     """Calcula todos los indicadores sobre el histórico completo (con caché)."""
     con = db()
@@ -1438,6 +1466,11 @@ def fitness_data():
             prof["bike_check"] = forma.bike_hr_check(acts, date.today())
         except Exception:
             log("ERROR", "Comparación de pulso real y esperado en bici: error al calcularla", exc=True)
+        # Desacople o deriva de las sesiones de los últimos días: si fue alto, al día siguiente toca corta
+        try:
+            prof["drift"] = recent_drift(acts)
+        except Exception:
+            log("ERROR", "Desacople de los últimos días: error al calcularlo", exc=True)
         plan = forma.recommend(rows, info, date.today().isoformat(), zones, ftp, prof)
         if plan:
             plan["ftp_src"] = ftp_src
@@ -1647,7 +1680,7 @@ def week_data(day):
             pl = plan_now
         an = days_an.get(ds)
         out.append({"day": ds, "today": x == today, "future": x > today,
-                    "planned": {"kind": pl.get("kind"), "title": pl.get("title")} if pl else None,
+                    "planned": {"kind": pl.get("kind"), "dose": pl.get("dose"), "title": pl.get("title")} if pl else None,
                     "done": {k: an.get(k) for k in ("verdict", "level", "minutes", "no_hr", "body")}
                     | {"types": [a["type"] for a in an.get("acts", [])]} if an else None,
                     "load": round(R[ds]["load"]) if R.get(ds) and R[ds].get("load") else None})
@@ -1672,7 +1705,7 @@ def week_data(day):
 def save_plan(plan):
     """Guarda el entreno que se propone para su día (se sobrescribe hasta que entrenas: queda el
     último que viste antes de entrenar). Así luego se compara lo que hiciste con lo que tocaba."""
-    keep = {k: plan.get(k) for k in ("day", "label", "kind", "title", "summary", "minutes", "power", "hr")}
+    keep = {k: plan.get(k) for k in ("day", "label", "kind", "dose", "title", "summary", "minutes", "power", "hr")}
     keep["sports"] = [{k: v.get(k) for k in ("sport", "minutes", "minutes_range", "power", "hr", "pace", "ok")}
                       for v in plan.get("sports") or []]
     g = plan.get("goal")

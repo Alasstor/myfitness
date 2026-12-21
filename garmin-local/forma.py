@@ -4,6 +4,7 @@ Cada indicador sigue un modelo publicado. Las fuentes están junto a cada funci�
 y en la sección "Cómo se calcula" del panel.
 """
 import math
+import re
 from datetime import date, datetime, timedelta
 
 # ---------------------------------------------------------------- carga de cada actividad
@@ -913,6 +914,13 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         run_block = "anotaste molestias hace poco: mejor sin impacto"
     sports = sport_versions(kind, z, ftp, prof or {}, run_block)
     apply_goal(sports, kind, goal)
+    # Zona 2: corta o larga según el día anterior
+    dose = None
+    if kind == "aerobico":
+        ref = goal["avg_day"] if goal and not goal["deload"] else st.get("ctl")
+        drift = ((prof or {}).get("drift") or {}).get(lastd)
+        dose, motive = pick_dose(st.get("load") if st.get("day") == lastd else 0, ref, drift)
+        apply_dose(sports, dose, goal)
     # Prueba de referencia: en un día de zona 2, si la última fue hace 14 días o más (o nunca) y
     # el día anterior no hubo sesión dura (el pulso saldría alterado)
     tst = (prof or {}).get("test") or {}
@@ -933,7 +941,26 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
                   f"30 min a {tw} W fijos para medir tu forma en condiciones idénticas. Si hoy haces otro deporte, te la vuelve a proponer otro día.")
         P = dict(P, title="Prueba de referencia",
                  summary=f"Zona 2 con 30 min fijos a {tw} W en rodillo: la medición más limpia de tu forma.")
-    if goal and kind in ("aerobico", "larga"):
+    if dose and not is_test:
+        P = dict(P, title=f"Fondo aeróbico {'corto' if dose == 'corta' else 'largo'}",
+                 minutes=next((v["minutes"] for v in sports if v["sport"] == "Rodillo"), P["minutes"]),
+                 summary="Zona 2 corta: menos hoy para poder hacer más el próximo día." if dose == "corta"
+                 else "Zona 2 larga: el día anterior fue ligero, así que hoy toca volumen.")
+        cual = "Hoy" if trained_today else "Ayer"
+        if motive == "desacople":
+            add("warn", f"{cual} el pulso se te fue un {_es(drift, 1)} % en la segunda mitad: toca la versión corta. "
+                        "Quédate en la parte baja de vatios y mira si se repite.")
+        elif motive == "lleno":
+            add("ok", f"{cual} hiciste un día completo (carga {round(st.get('load') or 0)}): toca la versión corta, para no repetir la misma dosis.")
+        else:
+            add("ok", f"{cual} fue un día ligero o libre: toca la versión larga.")
+    if goal and dose:
+        add("ok", {"detras": "Vas por detrás de tu objetivo de la semana: las sesiones cortas de zona 2 se alargan.",
+                   "en_camino": "Vas en camino con tu objetivo de la semana.",
+                   "delante": "Vas por delante de tu objetivo de la semana.",
+                   "cumplido": "Ya has cumplido la carga de la semana: los días largos se acortan."}[goal["status"]]
+            if not goal["deload"] else "Semana de descarga: todo más corto para asimilar lo de las últimas semanas.")
+    if goal and kind == "larga":
         add("ok", {"detras": "Vas por detrás de tu objetivo de la semana: hoy, la duración larga.",
                    "en_camino": "Vas en camino con tu objetivo de la semana.",
                    "delante": "Vas por delante de tu objetivo de la semana: hoy basta con la duración corta.",
@@ -942,7 +969,7 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     return {
         "day": target.isoformat(),
         "label": ("Hoy" if not trained_today else "Mañana") + f", {DIAS[target.weekday()]} {target.day} de {MESES[target.month - 1]}",
-        "trained_today": trained_today, "kind": kind, **P, "sports": sports, "is_test": is_test,
+        "trained_today": trained_today, "kind": kind, **P, "dose": dose, "sports": sports, "is_test": is_test,
         "why": why, "rest_if": rest_if, "ftp": ftp, "zones_source": z.get("source"),
         "bike_hr": (prof or {}).get("bike_hr"), "bike_check": (prof or {}).get("bike_check"),
         "goal": goal,
@@ -1018,27 +1045,72 @@ def weekly_goal(rows, target, ramp):
             "per_day": round(per_day), "avg_day": round(daily), "status": status, "bias": bias}
 
 
-def apply_goal(versions, kind, goal):
-    """Elige la duración de las sesiones de volumen (zona 2 y salida larga) según el objetivo.
+DOSE_FULL = 0.75        # el día anterior cuenta como lleno si su carga llegó al 75 % de un día medio
+DOSE_DRIFT = 8          # desacople o deriva (%) a partir de la cual al día siguiente toca la corta
+# Minutos de zona 2 en rodillo según cómo vaya la semana: (corta, larga). La larga no llega a 2 h
+# para que no cuente como salida larga.
+DOSE = {"descarga": (40, 65), "cumplido": (50, 75), "bajo": (50, 90), "medio": (55, 115),
+        "alto": (70, 115), "muy alto": (80, 115)}
 
-    Por delante o en descarga: la parte baja del rango; en camino: el medio; por detrás: la parte
-    alta; muy por detrás (35 % o más): la parte alta y 15 min más en la sesión de zona 2 (no al
-    correr, por el impacto). Las
+
+def pick_dose(day_load, ref, drift=None):
+    """Zona 2 corta o larga, según el día anterior: así se alternan días cargados y ligeros.
+
+    Corta si la última sesión tuvo un desacople alto o si el día anterior fue lleno; larga si fue
+    ligero o libre. Devuelve (dosis, motivo): motivo "desacople", "lleno" o "ligero".
+    """
+    if drift is not None and drift >= DOSE_DRIFT:
+        return "corta", "desacople"
+    if ref and (day_load or 0) >= DOSE_FULL * ref:
+        return "corta", "lleno"
+    return "larga", "ligero"
+
+
+def apply_dose(versions, dose, goal):
+    """Pone la duración de la zona 2 corta o larga en cada deporte, a escala de la del rodillo.
+
+    Corriendo, la larga no pasa del máximo del rango normal, por el impacto.
+    """
+    g = goal or {}
+    row = DOSE["descarga" if g.get("deload") else "cumplido" if g.get("status") == "cumplido" else g.get("bias", "medio")]
+    for v in versions:
+        m = v.get("minutes")
+        if not m or not v.get("ok", True):
+            continue
+        lo, hi = m
+        base = row[0 if dose == "corta" else 1] / 82.5          # 82,5 = mitad del rango de rodillo (75–90)
+        x = 5 * round((lo + hi) / 2 * base / 5)
+        run = v["sport"] in ("Carrera", "Cinta")
+        if run:
+            x = min(x, hi)
+        x = max(x, 30)
+        v["minutes"] = [x, x]
+        v["minutes_range"] = [x - 5, x + 10] if dose == "corta" else [x - 15, x if run else x + 10]
+        if v["sport"] == "Natación":
+            pool = max(25, 5 * round(x * .45 / 5))
+            head = {"Piscina": f"Piscina, {pool} min:", "Después": f"Después, {x - pool} min en elíptica o cinta, o repartidos entre las dos:"}
+            v["steps"] = [head.get(t.split(",")[0], t) if t.endswith(":") else t for t in v.get("steps") or []]
+            if dose == "corta":
+                v["steps"] = [t.replace("3 × 400 m", "2 × 400 m") for t in v["steps"]]
+        else:
+            v["steps"] = [re.sub(r"\d+–\d+ min en zona 2", f"{x - 15} min en zona 2", t) for t in v.get("steps") or []]
+
+
+def apply_goal(versions, kind, goal):
+    """Elige la duración de la salida larga según el objetivo: por delante o en descarga, la parte
+    baja del rango; en camino, el medio; por detrás, la alta. La zona 2 va por apply_dose. Las
     sesiones de calidad, suaves, de recuperación y el descanso no se tocan.
     """
-    if not goal or kind not in ("aerobico", "larga"):
+    if not goal or kind != "larga":
         return
     for v in versions:
         m = v.get("minutes")
         if not m or not v.get("ok", True):
             continue
         lo, hi = m
-        x = {"bajo": lo, "medio": 5 * round((lo + hi) / 10), "alto": hi,
-             "muy alto": hi + (15 if kind == "aerobico" and v.get("sport") not in ("Carrera", "Cinta") else 0)}[goal["bias"]]
+        x = {"bajo": lo, "medio": 5 * round((lo + hi) / 10)}.get(goal["bias"], hi)
         v["minutes_range"] = [lo, hi]
         v["minutes"] = [x, x]
-        if x > hi:
-            v["steps"] = list(v.get("steps") or []) + [f"Hoy, {x - hi} min más de zona 2 por tu objetivo de la semana."]
 
 
 # ---------------------------------------------------------------- resumen semanal

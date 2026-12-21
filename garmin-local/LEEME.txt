@@ -21,7 +21,8 @@ CÓMO SE USA
 QUÉ TIENE
 - Entreno recomendado del día (o de mañana si ya entrenaste), recalculado cada vez que
   pulsas Actualizar: descanso, recuperación, suave, zona 2, salida larga o calidad, con
-  duración, potencia según tu FTP y pulso según tus zonas de Garmin.
+  duración, potencia según tu FTP y pulso según tus zonas de Garmin. Los días de zona 2 se
+  alternan entre cortos y largos según lo que hiciste el día anterior.
 - Estado de forma: valoración del día, forma física, fatiga y frescura (TRIMP de Banister
   y modelo de 42/7 días), ratio agudo:crónico, monotonía, VFC frente a tu rango normal,
   FC en reposo, VO2máx de Garmin (carrera y bici, leído del archivo de cada
