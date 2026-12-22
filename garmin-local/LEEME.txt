@@ -33,6 +33,9 @@ QUÉ TIENE
 - Métricas diarias: pasos, distancia, FC en reposo, VFC, sueño y su puntuación, estrés,
   Body Battery, calorías activas y peso, con media del periodo y último valor.
 - Gráfica de cualquier dato que envíe Garmin, con media de 7 días.
+- Calendario de actividades (pestaña Actividades): por mes, con el total de cada semana, y por
+  año, comparado con el periodo anterior. Toca un día para ver sus sesiones y un deporte para
+  ocultarlo o mostrarlo.
 - Lista de actividades con filtro por tipo y descarga del archivo original de cada una.
 - "Ver los datos tal como los envía Garmin", para revisar cualquier día.
 - En Ajustes, "Probar un endpoint" para consultar cualquier otra ruta de la API.
