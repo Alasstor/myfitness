@@ -80,7 +80,7 @@ Al abrir la aplicación, si hay una versión nueva en GitHub, sale un aviso arri
 "Actualizar ahora". También en Ajustes → Versión → "Buscar actualización".
 Descarga solo los archivos que han cambiado, los comprueba y los sustituye; tus datos no se
 tocan. La versión anterior queda en datos\programa-anterior por si hiciera falta volver.
-Después cierra la ventana negra y vuelve a abrir la aplicación.
+Después pulsa «Reiniciar ahora» en el aviso de arriba (o cierra la ventana negra y ábrela).
 
 DÓNDE SE GUARDA TODO
 En la carpeta "datos", junto a la aplicación:

@@ -18,6 +18,7 @@ import shutil
 import sqlite3
 import ssl
 import statistics
+import subprocess
 import sys
 import tempfile
 import threading
@@ -1122,6 +1123,78 @@ def apply_update():
     return sorted(changed)
 
 
+# ---------------------------------------------------------------- arranque, cierre y reinicio (PC)
+
+_SIG_CACHE = {"key": None, "sig": ""}
+
+
+def _code_sig():
+    """Huella de los .py de la carpeta del programa: si cambia, lo que está en marcha es antiguo."""
+    try:
+        names = sorted(n for n in os.listdir(HERE) if n.endswith(".py"))
+        key = [(n, os.stat(os.path.join(HERE, n)).st_mtime_ns) for n in names]
+        if _SIG_CACHE["key"] != key:         # solo se leen si alguno ha cambiado de fecha
+            h = hashlib.sha1()
+            for n in names:
+                with open(os.path.join(HERE, n), "rb") as f:
+                    h.update(n.encode() + hashlib.sha1(f.read()).digest())
+            _SIG_CACHE.update(key=key, sig=h.hexdigest())
+    except OSError:                          # la carpeta no responde: se queda con la última
+        pass
+    return _SIG_CACHE["sig"]
+
+
+CODE_SIG = _code_sig() if PLATFORM == "pc" else ""       # la versión con la que se arrancó
+STARTED = time.time()
+RUN = {"server": None, "restart": False}
+
+
+class Server(ThreadingHTTPServer):
+    # En Windows, reutilizar la dirección deja abrir dos programas en el mismo puerto a la vez y
+    # sigue contestando el primero (el antiguo), sin dar ningún aviso.
+    allow_reuse_address = os.name != "nt"
+
+
+def stop_server(restart=False):
+    """Cierra el servidor después de contestar; si restart, main() lo vuelve a arrancar."""
+    if PLATFORM != "pc" or not RUN["server"]:
+        raise ApiError("Aquí no se puede.", 400)
+    if SYNC["running"]:
+        raise ApiError("Espera a que termine la descarga en curso.", 409)
+    RUN["restart"] = restart
+    threading.Timer(0.3, RUN["server"].shutdown).start()
+    return {"ok": True}
+
+
+def close_previous(port):
+    """Si ya hay un Garmin Local abierto con estos mismos datos, le pide que se cierre.
+    Devuelve "cerrado", "sigue" (otra ventana que no se cierra) o None (no hay ninguno)."""
+    def ask(method, path):
+        c = http.client.HTTPConnection(HOST, port, timeout=3)
+        try:
+            c.request(method, path, body=json.dumps({"data": DATA_DIR}) if method == "POST" else None,
+                      headers={"X-Garmin-Local": "1", "Content-Type": "application/json"})
+            resp = c.getresponse()
+            return resp.status, resp.read()
+        finally:
+            c.close()
+    try:
+        code, body = ask("GET", "/api/status")
+        if code != 200 or b'"key_set"' not in body:
+            return None                     # el puerto lo usa otro programa
+        if ask("POST", "/api/close")[0] != 200:
+            return "sigue"                  # una versión antigua, otros datos o una descarga en curso
+    except (OSError, http.client.HTTPException):
+        return None
+    for _ in range(20):
+        time.sleep(0.25)
+        try:
+            ask("GET", "/api/status")
+        except (OSError, http.client.HTTPException):
+            return "cerrado"
+    return "sigue"
+
+
 def get_status():
     cfg = load_config()
     copies = list_copies()
@@ -1146,6 +1219,7 @@ def get_status():
         "sync": SYNC, "today": date.today().isoformat(), "settings": get_settings(),
         "last_sync": last_sync, "now": time.time(),
         "platform": PLATFORM, "build": BUILD, "repo": REPO,
+        "started": STARTED, "restart_needed": PLATFORM == "pc" and _code_sig() != CODE_SIG,
         "copies": {"n": len(copies), "last": copies[-1][-14:-4] if copies else None},
     }
 
@@ -2429,6 +2503,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True})
             elif u.path == "/api/update":
                 self.send_json({"ok": True, "changed": apply_update()})
+            elif u.path in ("/api/restart", "/api/close"):
+                # La cabecera propia impide que otra página web lo pida desde el navegador
+                if not self.headers.get("X-Garmin-Local"):
+                    return self.error("Acceso no permitido", 403)
+                if u.path == "/api/close" and os.path.normcase(body.get("data") or "") != os.path.normcase(DATA_DIR):
+                    return self.error("Es otro Garmin Local, con otros datos.", 409)
+                done = stop_server(restart=u.path == "/api/restart")
+                log("INFO", "Reinicio pedido desde la página" if RUN["restart"] else "Se cierra: se ha abierto otra ventana de Garmin Local")
+                self.send_json(done)
             elif u.path == "/api/feeling":
                 self.send_json(save_feeling(body))
             elif u.path == "/api/food/estimate":
@@ -2475,28 +2558,43 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     db().close()
+    again = os.environ.pop("GARMIN_LOCAL_REINICIO", None)
+    before = None if again else close_previous(PORT)
+    if before == "sigue":
+        log("AVISO", f"Ya había otro Garmin Local en marcha en el puerto {PORT} y no se ha cerrado: se usa otro puerto")
+        print("OJO: hay otra ventana de Garmin Local abierta, seguramente de una versión anterior. Ciérrala.")
     server = None
     for port in range(PORT, PORT + 10):
-        try:
-            server = ThreadingHTTPServer((HOST, port), Handler)
+        for _ in range(12 if port == PORT and (again or before == "cerrado") else 1):   # el puerto tarda un poco en soltarse
+            try:
+                server = Server((HOST, port), Handler)
+                break
+            except OSError:
+                time.sleep(0.25)
+        if server:
             break
-        except OSError:
-            continue
     if not server:
-        print("No hay ningún puerto libre entre 8765 y 8774.")
+        print(f"No hay ningún puerto libre entre {PORT} y {PORT + 9}.")
         sys.exit(1)
+    RUN["server"] = server
     url = f"http://localhost:{server.server_address[1]}/"
-    log("INFO", f"Aplicación iniciada ({PLATFORM}{f' 1.0.{BUILD}' if BUILD else ''}, "
+    log("INFO", f"Aplicación {'reiniciada' if again else 'iniciada'} ({PLATFORM}{f' 1.0.{BUILD}' if BUILD else ''}, "
                 f"Python {sys.version.split()[0]}) en {url}")
     print("Garmin Local en marcha:", url)
     print("Deja esta ventana abierta mientras lo uses. Para cerrarlo, pulsa Ctrl+C.")
     t = threading.Timer(5, daily_copy)      # la copia del día, sin retrasar el arranque
     t.daemon = True
     t.start()
-    if not os.environ.get("GARMIN_LOCAL_NO_BROWSER"):
+    if not again and not os.environ.get("GARMIN_LOCAL_NO_BROWSER"):
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
+        server.server_close()
+        if RUN["restart"]:                  # la versión nueva, en esta misma ventana
+            print("Reiniciando…")
+            sys.exit(subprocess.call([sys.executable, os.path.join(HERE, "app.py")],
+                                     env={**os.environ, "GARMIN_LOCAL_REINICIO": "1"}))
+        print("Cerrado: se ha abierto otra ventana de Garmin Local.")
     except KeyboardInterrupt:
         print("\nCerrado.")
 

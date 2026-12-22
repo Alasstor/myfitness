@@ -629,7 +629,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   <!-- Configuración inicial -->
   <section class="update-bar" id="updateBar" hidden>
     <span id="updateText"></span>
-    <span class="row"><a class="btn small primary" id="updateGet" hidden>Descargar e instalar</a><button class="btn small primary" id="updateApply" hidden>Actualizar ahora</button><button class="btn small" id="updateLater">Más tarde</button></span>
+    <span class="row"><a class="btn small primary" id="updateGet" hidden>Descargar e instalar</a><button class="btn small primary" id="updateApply" hidden>Actualizar ahora</button><button class="btn small primary" id="updateRestart" hidden>Reiniciar ahora</button><button class="btn small" id="updateLater">Más tarde</button></span>
   </section>
 
   <section class="card setup" id="setup" hidden>
@@ -1224,6 +1224,7 @@ async function loadStatus(){
   $('#dash').hidden = !st.key_set;
   $('#keyInfo').textContent = st.key_set ? `Termina en …${st.key_hint}. Garmin te avisa por email una semana antes de que caduque.` : 'No hay ninguna clave guardada.';
   renderCoverage(); renderSync();
+  if (st.restart_needed) askRestart();
   return st;
 }
 function firstDay(){
@@ -2437,6 +2438,23 @@ document.querySelectorAll('.import-file').forEach(inp => inp.onchange = async ()
   } catch(e){ toast(e.message, true); }
 });
 // ---------- actualizaciones
+// El programa se ha cambiado en la carpeta, pero sigue en marcha el de antes: hay que reiniciarlo
+function askRestart(){
+  $('#updateText').textContent = 'El programa ha cambiado, pero sigue en marcha la versión de antes. Reinícialo para ver lo nuevo.';
+  $('#updateGet').hidden = $('#updateApply').hidden = $('#updateLater').hidden = true;
+  $('#updateRestart').hidden = false; $('#updateBar').hidden = false;
+}
+$('#updateRestart').onclick = async () => {
+  const b = $('#updateRestart'), old = S.status.started; b.disabled = true; b.textContent = 'Reiniciando…';
+  try {
+    await api('/api/restart', {method: 'POST', headers: {'X-Garmin-Local': '1'}});
+    for (let i = 0; i < 40; i++){
+      await new Promise(r => setTimeout(r, 500));
+      try { const st = await api('/api/status'); if (st.started !== old){ location.reload(); return; } } catch(e){}
+    }
+    throw new Error('No ha vuelto a arrancar. Cierra la ventana negra de Garmin Local y abre la aplicación otra vez.');
+  } catch(e){ toast(e.message, true); b.disabled = false; b.textContent = 'Reiniciar ahora'; }
+};
 async function checkUpdate(manual){
   const btn = $('#btnCheckUpdate'); if (manual){ btn.disabled = true; btn.textContent = 'Buscando…'; }
   try {
@@ -2447,6 +2465,7 @@ async function checkUpdate(manual){
 }
 function renderUpdate(u, manual){
   const bar = $('#updateBar');
+  if (S.status && S.status.restart_needed) return;       // antes que nada, reiniciar
   $('#updateGet').hidden = $('#updateApply').hidden = true;
   let dismissed = null; try { dismissed = sessionStorage.getItem('updDismiss'); } catch(e){}
   const key = u.platform === 'android' ? u.latest : (u.changed || []).join(',');
@@ -2471,10 +2490,10 @@ $('#updateApply').onclick = async () => {
   const b = $('#updateApply'); b.disabled = true; b.textContent = 'Actualizando…';
   try {
     const r = await api('/api/update', {method: 'POST'});
-    $('#updateText').textContent = r.changed.length
-      ? 'Actualizado. Cierra la ventana negra de Garmin Local y vuelve a abrir la aplicación para usar la versión nueva.'
-      : 'Ya tenías la última versión.';
     b.hidden = true;
+    if (!r.changed.length) $('#updateText').textContent = 'Ya tenías la última versión.';
+    else if ((await loadStatus()).restart_needed) $('#updateText').textContent = 'Actualizado. Reinicia el programa para usar la versión nueva.';
+    else location.reload();
   } catch(e){ toast(e.message, true); b.disabled = false; b.textContent = 'Actualizar ahora'; }
 };
 $('#btnProbe').onclick = async () => {
