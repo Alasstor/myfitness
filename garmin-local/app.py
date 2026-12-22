@@ -1295,7 +1295,8 @@ def weight_data():
     cfg = load_config().get("peso_plan") or {}
     p = peso.plan(today.isoformat(), spend, meals, [(x["day"], x["kg"]) for x in pes if x["kg"]], cfg, cuerpo)
     return {"plan": p, "pesajes": pes, "altura": height, "comidas": log_, "frecuentes": often, "platos": foods, "slots": SLOTS,
-            "figura": {"pesos": figura.PESOS, "cintura": figura.CINTURA, "puntos": figura.N_PUNTOS, "triangulos": figura.N_TRIANGULOS}}
+            "figura": {"pesos": figura.PESOS, "cintura": figura.CINTURA, "puntos": figura.N_PUNTOS, "vertices": figura.N_VERTICES,
+                        "triangulos": figura.N_TRIANGULOS}}
 
 
 def own_foods():
@@ -2214,10 +2215,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(stats_data())
         elif u.path == "/api/weight":
             self.send_json(weight_data())
-        elif u.path == "/api/figure":
-            data = figura.datos()
+        elif u.path in ("/api/figure", "/api/figure/skin"):
+            skin = u.path.endswith("skin")
+            data = figura.piel() if skin else figura.datos()
             self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Type", "image/jpeg" if skin else "application/octet-stream")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()

@@ -2535,76 +2535,107 @@ function drawPeso(){
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = o;
 }
 
-// --- figura 3D: una malla a varios pesos (figura.py) que se mezcla según el peso
-const F3 = {gl:null, ready:null, ang:.42, sel:null, cur:null, off:0, raf:0};
+// --- figura 3D: un cuerpo a varios pesos (figura.py) que se mezcla según el peso
+const F3 = {gl:null, ready:null, ang:-.42, sel:null, cur:null, off:0, raf:0};
 function figLoad(){
   return F3.ready || (F3.ready = (async () => {
-    const f = P.d.figura, buf = await (await fetch('/api/figure')).arrayBuffer(), n = f.puntos, k = f.pesos.length;
-    const all = new Int16Array(buf, 0, n * 3 * k), pos = [];
-    for (let a = 0; a < k; a++){ const v = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) v[i] = all[a * n * 3 + i] / 50 + (a ? pos[a - 1][i] : 0); pos.push(v); }
-    F3.tri = new Uint16Array(buf, n * 3 * k * 2, f.triangulos * 3); F3.idx = new Uint16Array(F3.tri.length);
-    for (let i = 0; i < f.triangulos; i++) for (let q = 0; q < 3; q++) F3.idx[i * 3 + q] = F3.tri[q * f.triangulos + i];
-    F3.pos = pos; F3.n = n; F3.w = f.pesos; F3.waist = f.cintura; F3.v = new Float32Array(n * 3);
-    const sm = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, m = pos[1];
-    F3.ref = new Float32Array(n * 2); F3.mask = new Float32Array(n);
-    for (let i = 0; i < n; i++){ const x = Math.abs(m[i]), y = m[n + i]; F3.ref[i * 2] = y; F3.ref[i * 2 + 1] = x > 23.5 ? 1 : 0; F3.mask[i] = x > 23.5 ? 0 : sm(84, 97, y) * (1 - sm(114, 128, y)); }
+    const f = P.d.figura, n = f.puntos, m = f.vertices, nt = f.triangulos, k = f.pesos.length;
+    const img = new Image(); img.src = '/api/figure/skin';
+    const [buf] = await Promise.all([fetch('/api/figure').then(r => r.arrayBuffer()), img.decode()]);
+    let o = 0; const i16 = c => { const a = new Int16Array(buf, o, c); o += c * 2; return a; }, u16 = c => { const a = new Uint16Array(buf, o, c); o += c * 2; return a; }, u8 = c => { const a = new Uint8Array(buf, o, c); o += c; return a; };
+    F3.pos = []; for (let a = 0; a < k; a++){ const d = i16(n * 3), v = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) v[i] = d[i] / 50 + (a ? F3.pos[a - 1][i] : 0); F3.pos.push(v); }
+    F3.map = u16(m); const uv = u16(m * 2), tr = u16(nt * 3);
+    F3.ao = []; for (let a = 0; a < k; a++) F3.ao.push(u8(n)); F3.mask = u8(n); const kd = u8(m);
+    F3.idx = new Uint16Array(nt * 3); for (let i = 0; i < nt; i++) for (let q = 0; q < 3; q++) F3.idx[i * 3 + q] = tr[q * nt + i];
+    F3.uvk = new Float32Array(m * 3); for (let i = 0; i < m; i++){ F3.uvk[i * 3] = uv[i] / 65535; F3.uvk[i * 3 + 1] = uv[m + i] / 65535; F3.uvk[i * 3 + 2] = kd[i]; }
+    F3.n = n; F3.m = m; F3.w = f.pesos; F3.waist = f.cintura; F3.v = new Float32Array(n * 3); F3.img = img;
     glInit();
   })());
 }
+const F3_ROT = 'uniform vec2 a;vec3 R(vec3 p){return vec3(p.x*a.x+p.z*a.y,p.y,p.z*a.x-p.x*a.y);}';
+const F3_LUZ = 'vec3 S(vec3 p){vec3 q=p-vec3(0.,88.,0.);return vec3(dot(q,vec3(.8225,0.,.5688)),dot(q,vec3(.3230,.8231,-.4671)),dot(q,vec3(-.4682,.5679,.6770)))/105.;}';
 function glInit(){
   const cv = $('#figCanvas'), gl = cv.getContext('webgl', {antialias:true, alpha:true, premultipliedAlpha:true});
   if (!gl) throw new Error('sin WebGL');
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(o)); return o; };
-  const pr = gl.createProgram();
-  gl.attachShader(pr, sh(gl.VERTEX_SHADER, `attribute vec3 p,n;attribute vec2 r;uniform vec2 a;uniform float s;varying vec3 vn,vp;varying vec2 vr;
-    void main(){vec3 q=vec3(p.x*a.x+p.z*a.y,p.y-88.,p.z*a.x-p.x*a.y);vn=vec3(n.x*a.x+n.z*a.y,n.y,n.z*a.x-n.x*a.y);vr=r;
-    float d=560.-q.z;vp=vec3(q.x,q.y-20.,q.z-560.);float f=560./96.;gl_Position=vec4(q.x*f/s,(q.y)*f,(d-300.)*2./600.*d-d,d);}`));
-  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision mediump float;varying vec3 vn,vp;varying vec2 vr;uniform vec3 skin,cloth;
-    void main(){vec3 N=normalize(vn),V=normalize(-vp),L=normalize(vec3(-.45,.62,.65)),L2=normalize(vec3(.8,.15,.35));
-    float top=99.6,bot=66.;float c=(1.-step(.5,vr.y))*smoothstep(bot-.35,bot+.35,vr.x)*(1.-smoothstep(top-.35,top+.35,vr.x));
-    vec3 col=mix(skin,cloth,c);float k=max(dot(N,L),0.),k2=max(dot(N,L2),0.),h=.5+.5*N.y,rim=pow(1.-max(dot(N,V),0.),3.);
-    vec3 o=col*(.30+.20*h+.62*k+.16*k2)+rim*.10+pow(max(dot(N,normalize(L+V)),0.),28.)*.07;gl_FragColor=vec4(o,1.);}`));
-  gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('programa');
-  gl.useProgram(pr); gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
-  const at = n => gl.getAttribLocation(pr, n), un = n => gl.getUniformLocation(pr, n);
-  F3.at = {p:at('p'), n:at('n'), r:at('r')}; F3.un = {a:un('a'), s:un('s'), skin:un('skin'), cloth:un('cloth')};
-  Object.values(F3.at).forEach(i => gl.enableVertexAttribArray(i));
-  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, F3.idx, gl.STATIC_DRAW);
-  const rb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, rb); gl.bufferData(gl.ARRAY_BUFFER, F3.ref, gl.STATIC_DRAW); gl.vertexAttribPointer(F3.at.r, 2, gl.FLOAT, false, 0, 0);
+  const prog = (v, f, at, un) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); at.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p)); const u = {}; un.forEach(n => u[n] = gl.getUniformLocation(p, n)); return {p, u}; };
+  const fp = 'precision highp float;';
+  // 1) mapa de sombras: la figura vista desde la luz
+  F3.ps = prog(`${fp}attribute vec4 p;${F3_ROT}${F3_LUZ}varying float d;void main(){vec3 s=S(R(p.xyz));d=s.z*.5+.5;gl_Position=vec4(s.xy,-s.z,1.);}`,
+    `${fp}varying float d;void main(){vec4 e=fract(d*vec4(1.,255.,65025.,16581375.));e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;}`, ['p'], ['a']);
+  // 2) la figura: piel, tela y ojos
+  F3.pm = prog(`${fp}attribute vec4 p;attribute vec3 n,t;${F3_ROT}${F3_LUZ}uniform float s;varying vec3 vn,vp,vt,vs;varying float o;
+    void main(){vec3 q=R(p.xyz);vn=R(n);vt=t;o=p.w;vs=S(q+vn*.7);q.y-=88.;float d=560.-q.z;vp=vec3(q.x,q.y-20.,q.z-560.);float f=560./95.;gl_Position=vec4(q.x*f/s,q.y*f,(d-300.)*2./600.*d-d,d);}`,
+    `${fp}varying vec3 vn,vp,vt,vs;varying float o;uniform sampler2D tex,sm;uniform vec3 cloth;
+    float un(vec4 c){return dot(c,vec4(1.,1./255.,1./65025.,1./16581375.));}
+    float sombra(){vec3 q=vs*.5+.5;float r=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)r+=step(un(texture2D(sm,q.xy+vec2(float(i),float(j))*1.5/1024.))-.004,q.z);return r/9.;}
+    void main(){
+      vec3 N=normalize(vn),V=normalize(-vp),L=vec3(-.4682,.5679,.6770),L2=normalize(vec3(.85,.25,.30)),L3=normalize(vec3(.35,.5,-.8)),H=normalize(L+V);
+      float k=floor(vt.z+.5),nl=dot(N,L),nv=max(dot(N,V),0.),sh=sombra(),ao=clamp(o,0.,1.);vec3 alb,w;float gl=.5,sp=.035;
+      if(k<.5){alb=pow(texture2D(tex,vec2(vt.x,1.-vt.y)).rgb,vec3(2.2));float pelo=smoothstep(.12,.05,alb.r);w=mix(vec3(.34,.16,.10),vec3(.05),pelo);gl=mix(.27,.24,pelo);sp=mix(.030,.022,pelo);}
+      else if(k<1.5){float y=vt.y*200.;if(y>99.5||y<67.)discard;float cin=smoothstep(96.4,96.6,y),bajo=smoothstep(68.5,68.3,y);alb=mix(cloth,cloth*.28,max(cin,bajo*.7));w=vec3(.10);gl=.12;sp=.02;}
+      else{vec2 e=(vt.xy-.5)*2.;float r=length(e);alb=k>2.5?vec3(.6):mix(vec3(.74,.70,.67),vec3(.10,.055,.03)*(1.+1.2*smoothstep(.16,.36,r)),smoothstep(.44,.39,r));alb*=smoothstep(.13,.17,r)*.97+.03;w=vec3(.1);gl=.95;sp=.05;ao=mix(ao,.75,.5);}
+      vec3 dif=max((vec3(nl)+w)/(1.+w),0.);float s1=mix(1.,sh,smoothstep(-.1,.15,nl));dif*=mix(vec3(s1),vec3(1.),w*vec3(.55,.25,.2));
+      vec3 aoc=pow(vec3(ao),vec3(.85,1.05,1.12));
+      vec3 amb=mix(vec3(.20,.185,.175),vec3(.40,.43,.47),N.y*.5+.5)*aoc;
+      float pw=exp2(2.+9.*gl),d=pow(max(dot(N,H),0.),pw)*(pw+2.)/8.,F=sp+(1.-sp)*pow(1.-max(dot(V,H),0.),5.);
+      float fr=pow(1.-nv,4.);
+      vec3 c=alb*(dif*1.55*vec3(1.,.965,.91)+amb+max(dot(N,L2),0.)*.20*aoc*vec3(.85,.93,1.)+max(dot(N,L3),0.)*.22*ao);
+      c+=d*F*max(nl,0.)*s1*1.5+fr*.10*ao*(k<1.5&&k>.5?.35:1.)*vec3(.9,.95,1.);
+      c=c*(1.+c*.18)/(1.+c*.55);gl_FragColor=vec4(pow(c*1.18,vec3(1./2.2)),1.);}`, ['p', 'n', 't'], ['a', 's', 'cloth', 'tex', 'sm']);
+  [0, 1, 2].forEach(i => gl.enableVertexAttribArray(i)); gl.enable(gl.DEPTH_TEST);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, F3.idx, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, F3.uvk, gl.STATIC_DRAW); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
+  const tx = (un, fil) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + un); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, fil); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, fil === gl.NEAREST ? fil : gl.LINEAR); return t; };
+  tx(0, gl.LINEAR_MIPMAP_LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, F3.img); gl.generateMipmap(gl.TEXTURE_2D);
+  const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  const st = tx(1, gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1024, 1024, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  F3.st = st; F3.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, F3.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, st, 0);
+  const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 1024, 1024); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   F3.body = [0, 1].map(() => ({v:gl.createBuffer(), n:gl.createBuffer(), kg:null})); F3.gl = gl;
 }
 function figPose(b, kg){       // mezcla la malla al peso kg y calcula sus normales
   const key = kg.toFixed(2) + '|' + F3.off.toFixed(2); if (b.kg === key) return; b.kg = key;
-  const n = F3.n, W = F3.w, K = W.length, v = F3.v, N = new Float32Array(n * 3), I = F3.idx, gl = F3.gl;
+  const n = F3.n, m = F3.m, W = F3.w, K = W.length, v = F3.v, N = new Float32Array(n * 3), O = new Float32Array(n), I = F3.idx, M = F3.map, gl = F3.gl;
   for (let i = 0; i < n; i++){
-    const w = Math.max(W[0], Math.min(W[K - 1], kg + F3.off * F3.mask[i])); let a = 0; while (a < K - 2 && w > W[a + 1]) a++;
+    const w = Math.max(W[0], Math.min(W[K - 1], kg + F3.off * F3.mask[i] / 255)); let a = 0; while (a < K - 2 && w > W[a + 1]) a++;
     const f = (w - W[a]) / (W[a + 1] - W[a]), A = F3.pos[a], B = F3.pos[a + 1];
     for (let q = 0; q < 3; q++) v[i * 3 + q] = A[q * n + i] + (B[q * n + i] - A[q * n + i]) * f;
+    O[i] = (F3.ao[a][i] + (F3.ao[a + 1][i] - F3.ao[a][i]) * f) / 255;
   }
   for (let t = 0; t < I.length; t += 3){
-    const a = I[t] * 3, c = I[t + 1] * 3, d = I[t + 2] * 3, x1 = v[c] - v[a], y1 = v[c + 1] - v[a + 1], z1 = v[c + 2] - v[a + 2], x2 = v[d] - v[a], y2 = v[d + 1] - v[a + 1], z2 = v[d + 2] - v[a + 2];
+    const a = M[I[t]] * 3, c = M[I[t + 1]] * 3, d = M[I[t + 2]] * 3, x1 = v[c] - v[a], y1 = v[c + 1] - v[a + 1], z1 = v[c + 2] - v[a + 2], x2 = v[d] - v[a], y2 = v[d + 1] - v[a + 1], z2 = v[d + 2] - v[a + 2];
     const x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2;
     for (const o of [a, c, d]){ N[o] += x; N[o + 1] += y; N[o + 2] += z; }
   }
-  gl.bindBuffer(gl.ARRAY_BUFFER, b.v); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW);
-  gl.bindBuffer(gl.ARRAY_BUFFER, b.n); gl.bufferData(gl.ARRAY_BUFFER, N, gl.DYNAMIC_DRAW);
+  const pv = new Float32Array(m * 4), nv = new Float32Array(m * 3);
+  for (let i = 0; i < m; i++){ const j = M[i] * 3; pv[i * 4] = v[j]; pv[i * 4 + 1] = v[j + 1]; pv[i * 4 + 2] = v[j + 2]; pv[i * 4 + 3] = O[M[i]];
+    const l = Math.hypot(N[j], N[j + 1], N[j + 2]) || 1; nv[i * 3] = N[j] / l; nv[i * 3 + 1] = N[j + 1] / l; nv[i * 3 + 2] = N[j + 2] / l; }
+  gl.bindBuffer(gl.ARRAY_BUFFER, b.v); gl.bufferData(gl.ARRAY_BUFFER, pv, gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, b.n); gl.bufferData(gl.ARRAY_BUFFER, nv, gl.DYNAMIC_DRAW);
 }
 function figDraw(){
   F3.raf = 0; const gl = F3.gl, cv = $('#figCanvas'); if (!gl || gl.isContextLost() || !cv.clientWidth) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  const dpr = Math.min(2.5, Math.max(1.5, window.devicePixelRatio || 1)), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
   if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
   let mas = false;
   if (F3.cur == null || matchMedia('(prefers-reduced-motion: reduce)').matches) F3.cur = F3.sel;
   if (Math.abs(F3.cur - F3.sel) > .05){ F3.cur += (F3.sel - F3.cur) * .22; mas = true; } else F3.cur = F3.sel;
   if (F3.to != null){ const d = F3.to - F3.ang; if (Math.abs(d) > .01){ F3.ang += d * .2; mas = true; } else { F3.ang = F3.to; F3.to = null; } }
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  const half = Math.floor(w / 2); gl.uniform2f(F3.un.a, Math.cos(F3.ang), Math.sin(F3.ang)); gl.uniform1f(F3.un.s, half / h);
+  gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const half = Math.floor(w / 2), cs = Math.cos(F3.ang), sn = Math.sin(F3.ang), draw = () => gl.drawElements(gl.TRIANGLES, F3.idx.length, gl.UNSIGNED_SHORT, 0);
   [F3.cur, P.d.plan.cfg.meta].forEach((kg, i) => {
-    const b = F3.body[i]; figPose(b, kg); gl.viewport(i * half, 0, half, h);
-    gl.uniform3f(F3.un.skin, .86, .72, .61); i ? gl.uniform3f(F3.un.cloth, .10, .55, .32) : gl.uniform3f(F3.un.cloth, .12, .40, .80);
-    gl.bindBuffer(gl.ARRAY_BUFFER, b.v); gl.vertexAttribPointer(F3.at.p, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, b.n); gl.vertexAttribPointer(F3.at.n, 3, gl.FLOAT, false, 0, 0);
-    gl.drawElements(gl.TRIANGLES, F3.idx.length, gl.UNSIGNED_SHORT, 0);
+    const b = F3.body[i], u = F3.pm.u; figPose(b, kg);
+    gl.bindBuffer(gl.ARRAY_BUFFER, b.v); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, b.n); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, F3.fb); gl.viewport(0, 0, 1024, 1024); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(F3.ps.p); gl.uniform2f(F3.ps.u.a, cs, sn); draw();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, F3.st); gl.viewport(i * half, 0, half, h);
+    gl.useProgram(F3.pm.p); gl.uniform2f(u.a, cs, sn); gl.uniform1f(u.s, half / h); gl.uniform1i(u.tex, 0); gl.uniform1i(u.sm, 1);
+    i ? gl.uniform3f(u.cloth, .012, .20, .085) : gl.uniform3f(u.cloth, .014, .105, .42); draw();
   });
   if (mas) figReq();
 }

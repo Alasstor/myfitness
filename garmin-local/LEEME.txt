@@ -39,7 +39,8 @@ QUÉ TIENE
 
 PESO Y COMIDAS (pestaña Peso)
 - Figura 3D a tu peso junto a otra en tu meta. Gírala arrastrando; mueve la barra para ver otros
-  pesos. Es un cuerpo tipo de tu altura, no una copia del tuyo.
+  pesos. Es un cuerpo tipo de tu altura, no una copia del tuyo. La malla parte de MakeHuman
+  (licencia CC0, uso libre).
 - De lunes a jueves, un tope de calorías por día. Viernes, sábado y domingo comparten una bolsa.
   Sale de lo que gastas según Garmin menos el recorte para tu ritmo (0,4 kg por semana).
 - Escribe lo que comes como lo dirías ("2 huevos fritos y 50 g de pan"). Las calorías salen de una
