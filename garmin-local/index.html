@@ -872,7 +872,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
             <input type="range" id="figRange" min="66" max="104" step="0.1" aria-label="Peso de la figura">
             <div class="chips" id="figChips"></div>
             <div class="chips" id="figViews"><button type="button" data-a="0">Frente</button><button type="button" data-a="90">Perfil</button><button type="button" data-a="180">Espalda</button></div>
-            <p class="note" style="margin:10px 0 0">Arrastra la figura para girarla. Es un cuerpo tipo de tu altura con el volumen de cada peso, no una copia del tuyo. Si apuntas la cintura, la tripa se ajusta a tu medida.</p>
+            <p class="note" style="margin:10px 0 0">Arrastra la figura para girarla. Tiene tu altura y una complexión parecida a la tuya, con el volumen que corresponde a cada peso. Es una aproximación, no una copia. Si apuntas la cintura, la tripa se ajusta a tu medida.</p>
           </section>
         </div>
         <div class="pes-col">
@@ -2540,15 +2540,15 @@ const F3 = {gl:null, ready:null, ang:-.42, sel:null, cur:null, off:0, raf:0};
 function figLoad(){
   return F3.ready || (F3.ready = (async () => {
     const f = P.d.figura, n = f.puntos, m = f.vertices, nt = f.triangulos, k = f.pesos.length;
-    const img = new Image(); img.src = '/api/figure/skin';
-    const [buf] = await Promise.all([fetch('/api/figure').then(r => r.arrayBuffer()), img.decode()]);
+    const img = new Image(), rel = new Image(); img.src = '/api/figure/skin'; rel.src = '/api/figure/relief';
+    const [buf] = await Promise.all([fetch('/api/figure').then(r => r.arrayBuffer()), img.decode(), rel.decode()]);
     let o = 0; const i16 = c => { const a = new Int16Array(buf, o, c); o += c * 2; return a; }, u16 = c => { const a = new Uint16Array(buf, o, c); o += c * 2; return a; }, u8 = c => { const a = new Uint8Array(buf, o, c); o += c; return a; };
     F3.pos = []; for (let a = 0; a < k; a++){ const d = i16(n * 3), v = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) v[i] = d[i] / 50 + (a ? F3.pos[a - 1][i] : 0); F3.pos.push(v); }
     F3.map = u16(m); const uv = u16(m * 2), tr = u16(nt * 3);
     F3.ao = []; for (let a = 0; a < k; a++) F3.ao.push(u8(n)); F3.mask = u8(n); const kd = u8(m);
     F3.idx = new Uint16Array(nt * 3); for (let i = 0; i < nt; i++) for (let q = 0; q < 3; q++) F3.idx[i * 3 + q] = tr[q * nt + i];
     F3.uvk = new Float32Array(m * 3); for (let i = 0; i < m; i++){ F3.uvk[i * 3] = uv[i] / 65535; F3.uvk[i * 3 + 1] = uv[m + i] / 65535; F3.uvk[i * 3 + 2] = kd[i]; }
-    F3.n = n; F3.m = m; F3.w = f.pesos; F3.waist = f.cintura; F3.v = new Float32Array(n * 3); F3.img = img;
+    F3.n = n; F3.m = m; F3.w = f.pesos; F3.waist = f.cintura; F3.v = new Float32Array(n * 3); F3.img = img; F3.rel = rel;
     glInit();
   })());
 }
@@ -2565,16 +2565,18 @@ function glInit(){
   F3.ps = prog(`${fp}attribute vec4 p;${F3_ROT}${F3_LUZ}varying float d;void main(){vec3 s=S(R(p.xyz));d=s.z*.5+.5;gl_Position=vec4(s.xy,-s.z,1.);}`,
     `${fp}varying float d;void main(){vec4 e=fract(d*vec4(1.,255.,65025.,16581375.));e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;}`, ['p'], ['a']);
   // 2) la figura: piel, tela y ojos
+  const der = gl.getExtension('OES_standard_derivatives');
   F3.pm = prog(`${fp}attribute vec4 p;attribute vec3 n,t;${F3_ROT}${F3_LUZ}uniform float s;varying vec3 vn,vp,vt,vs;varying float o;
     void main(){vec3 q=R(p.xyz);vn=R(n);vt=t;o=p.w;vs=S(q+vn*.7);q.y-=88.;float d=560.-q.z;vp=vec3(q.x,q.y-20.,q.z-560.);float f=560./95.;gl_Position=vec4(q.x*f/s,q.y*f,(d-300.)*2./600.*d-d,d);}`,
-    `${fp}varying vec3 vn,vp,vt,vs;varying float o;uniform sampler2D tex,sm;uniform vec3 cloth;
+    `${der ? '#extension GL_OES_standard_derivatives : enable\n' : ''}${fp}varying vec3 vn,vp,vt,vs;varying float o;uniform sampler2D tex,sm,rel;uniform vec3 cloth;uniform float def;
     float un(vec4 c){return dot(c,vec4(1.,1./255.,1./65025.,1./16581375.));}
     float sombra(){vec3 q=vs*.5+.5;float r=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)r+=step(un(texture2D(sm,q.xy+vec2(float(i),float(j))*1.5/1024.))-.004,q.z);return r/9.;}
     void main(){
       vec3 N=normalize(vn),V=normalize(-vp),L=vec3(-.4682,.5679,.6770),L2=normalize(vec3(.85,.25,.30)),L3=normalize(vec3(.35,.5,-.8)),H=normalize(L+V);
-      float k=floor(vt.z+.5),nl=dot(N,L),nv=max(dot(N,V),0.),sh=sombra(),ao=clamp(o,0.,1.);vec3 alb,w;float gl=.5,sp=.035;
+      float k=floor(vt.z+.5);${der ? `if(k<.5){vec2 u=vec2(vt.x,1.-vt.y);float h=texture2D(rel,u).r,hx=texture2D(rel,u+dFdx(u)).r-h,hy=texture2D(rel,u+dFdy(u)).r-h;vec3 px=dFdx(vp),py=dFdy(vp),r1=cross(py,N),r2=cross(N,px);float dt=dot(px,r1);N=normalize(abs(dt)*N-sign(dt)*4.6*def*(hx*r1+hy*r2));H=normalize(L+V);}` : ''}float nl=dot(N,L),nv=max(dot(N,V),0.),sh=sombra(),ao=clamp(o,0.,1.);vec3 alb,w;float gl=.5,sp=.035;
       if(k<.5){alb=pow(texture2D(tex,vec2(vt.x,1.-vt.y)).rgb,vec3(2.2));float pelo=smoothstep(.12,.05,alb.r);w=mix(vec3(.34,.16,.10),vec3(.05),pelo);gl=mix(.27,.24,pelo);sp=mix(.030,.022,pelo);}
-      else if(k<1.5){float y=vt.y*200.;if(y>99.5||y<67.)discard;float cin=smoothstep(96.4,96.6,y),bajo=smoothstep(68.5,68.3,y);alb=mix(cloth,cloth*.28,max(cin,bajo*.7));w=vec3(.10);gl=.12;sp=.02;}
+      else if(k<1.5){float y=vt.y*200.;if(y>97.5||y<56.)discard;float cin=smoothstep(94.0,94.2,y),ray=1.-smoothstep(.055,.065,abs(vt.x-.5));alb=mix(vec3(.013,.014,.018),cloth,ray*(1.-cin));alb*=1.-.35*cin*step(.5,fract(y*1.4));w=vec3(.12);gl=.10;sp=.03;}
+      else if(k>3.5){float c=smoothstep(.45,.55,vt.x);alb=mix(vec3(.012),vec3(.02,.024,.03),c);w=vec3(0.);gl=mix(.35,.9,c);sp=.05;}
       else{vec2 e=(vt.xy-.5)*2.;float r=length(e);alb=k>2.5?vec3(.6):mix(vec3(.74,.70,.67),vec3(.10,.055,.03)*(1.+1.2*smoothstep(.16,.36,r)),smoothstep(.44,.39,r));alb*=smoothstep(.13,.17,r)*.97+.03;w=vec3(.1);gl=.95;sp=.05;ao=mix(ao,.75,.5);}
       vec3 dif=max((vec3(nl)+w)/(1.+w),0.);float s1=mix(1.,sh,smoothstep(-.1,.15,nl));dif*=mix(vec3(s1),vec3(1.),w*vec3(.55,.25,.2));
       vec3 aoc=pow(vec3(ao),vec3(.85,1.05,1.12));
@@ -2583,13 +2585,14 @@ function glInit(){
       float fr=pow(1.-nv,4.);
       vec3 c=alb*(dif*1.55*vec3(1.,.965,.91)+amb+max(dot(N,L2),0.)*.20*aoc*vec3(.85,.93,1.)+max(dot(N,L3),0.)*.22*ao);
       c+=d*F*max(nl,0.)*s1*1.5+fr*.10*ao*(k<1.5&&k>.5?.35:1.)*vec3(.9,.95,1.);
-      c=c*(1.+c*.18)/(1.+c*.55);gl_FragColor=vec4(pow(c*1.18,vec3(1./2.2)),1.);}`, ['p', 'n', 't'], ['a', 's', 'cloth', 'tex', 'sm']);
+      c=c*(1.+c*.18)/(1.+c*.55);gl_FragColor=vec4(pow(c*1.18,vec3(1./2.2)),1.);}`, ['p', 'n', 't'], ['a', 's', 'cloth', 'tex', 'sm', 'rel', 'def']);
   [0, 1, 2].forEach(i => gl.enableVertexAttribArray(i)); gl.enable(gl.DEPTH_TEST);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, F3.idx, gl.STATIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, F3.uvk, gl.STATIC_DRAW); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
   const tx = (un, fil) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + un); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, fil); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, fil === gl.NEAREST ? fil : gl.LINEAR); return t; };
   tx(0, gl.LINEAR_MIPMAP_LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, F3.img); gl.generateMipmap(gl.TEXTURE_2D);
   const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  tx(2, gl.LINEAR_MIPMAP_LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, F3.rel); gl.generateMipmap(gl.TEXTURE_2D);
   const st = tx(1, gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1024, 1024, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   F3.st = st; F3.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, F3.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, st, 0);
   const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 1024, 1024); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
@@ -2634,8 +2637,8 @@ function figDraw(){
     gl.bindFramebuffer(gl.FRAMEBUFFER, F3.fb); gl.viewport(0, 0, 1024, 1024); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(F3.ps.p); gl.uniform2f(F3.ps.u.a, cs, sn); draw();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, F3.st); gl.viewport(i * half, 0, half, h);
-    gl.useProgram(F3.pm.p); gl.uniform2f(u.a, cs, sn); gl.uniform1f(u.s, half / h); gl.uniform1i(u.tex, 0); gl.uniform1i(u.sm, 1);
-    i ? gl.uniform3f(u.cloth, .012, .20, .085) : gl.uniform3f(u.cloth, .014, .105, .42); draw();
+    gl.useProgram(F3.pm.p); gl.uniform2f(u.a, cs, sn); gl.uniform1f(u.s, half / h); gl.uniform1i(u.tex, 0); gl.uniform1i(u.sm, 1); gl.uniform1i(u.rel, 2); gl.uniform1f(u.def, Math.max(0, Math.min(1, (94 - kg) / 18)));
+    i ? gl.uniform3f(u.cloth, .02, .34, .13) : gl.uniform3f(u.cloth, .02, .16, .62); draw();
   });
   if (mas) figReq();
 }

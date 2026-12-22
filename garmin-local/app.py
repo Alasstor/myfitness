@@ -2215,9 +2215,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(stats_data())
         elif u.path == "/api/weight":
             self.send_json(weight_data())
-        elif u.path in ("/api/figure", "/api/figure/skin"):
-            skin = u.path.endswith("skin")
-            data = figura.piel() if skin else figura.datos()
+        elif u.path in ("/api/figure", "/api/figure/skin", "/api/figure/relief"):
+            skin = u.path != "/api/figure"
+            data = figura.datos() if not skin else figura.piel() if u.path.endswith("skin") else figura.relieve()
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg" if skin else "application/octet-stream")
             self.send_header("Cache-Control", "no-store")
