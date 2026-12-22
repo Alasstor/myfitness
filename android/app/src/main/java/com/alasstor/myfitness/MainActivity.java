@@ -69,6 +69,13 @@ public class MainActivity extends Activity {
             public void syncStarted() {
                 runOnUiThread(MainActivity.this::startSyncService);
             }
+
+            // Día de la última actividad: programa el aviso de parón
+            @JavascriptInterface
+            public void constancia(String ultima, boolean silencio, int dias1, int dias2) {
+                AvisoParon.programar(getApplicationContext(), ultima, silencio, dias1, dias2);
+                runOnUiThread(MainActivity.this::pedirAvisos);
+            }
         }, "MyFitnessApp");
 
         web.setWebViewClient(new WebViewClient() {
@@ -166,6 +173,15 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             Toast.makeText(this, "Mantén la app abierta durante la descarga", Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** Permiso de notificaciones para el aviso de parón: se pide una sola vez. */
+    private void pedirAvisos() {
+        android.content.SharedPreferences p = getSharedPreferences("constancia", MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT < 33 || p.getBoolean("pedido", false)
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
+        p.edit().putBoolean("pedido", true).apply();
+        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 8);
     }
 
     private static String page(String title, String body) {

@@ -319,3 +319,42 @@ def prior_bests(acts):
                 if v and (secs not in best or v > best[secs][0]):
                     best[secs] = (v, d)
     return out
+
+
+# ---------------------------------------------------------------- vatios por kilo
+
+def peso_en(weights, day, hueco=120):
+    """Peso de un día, interpolado entre los pesajes de antes y después si están a menos de `hueco` días."""
+    d = date.fromisoformat(day)
+    a = next(((x, k) for x, k in reversed(weights) if x <= day), None)
+    b = next(((x, k) for x, k in weights if x >= day), None)
+    da = (d - date.fromisoformat(a[0])).days if a else None
+    db = (date.fromisoformat(b[0]) - d).days if b else None
+    if a and b and da + db <= hueco * 2 and max(da, db) <= hueco:
+        return a[1] if da + db == 0 else a[1] + (b[1] - a[1]) * da / (da + db)
+    if a and da <= 30:
+        return a[1]
+    return b[1] if b and db <= 30 else None
+
+
+def vatios_kilo(acts, weights, ftp, kg, meta):
+    """W/kg ahora (el FTP que usa la app y tu peso de tendencia), en la meta con esos mismos vatios y
+    el mejor de tu histórico: FTP estimado de cada salida entre el peso de ese día. weights: [(día, kg)]."""
+    if not ftp or not kg:
+        return None
+    ws = sorted(weights)
+    best = None
+    for r in ftp_estimates(acts):
+        k = peso_en(ws, r["day"]) if r["est"] else None
+        if k and (best is None or r["est"] / k > best["wkg"]):
+            best = {"wkg": r["est"] / k, "ftp": r["est"], "kg": round(k, 1), "day": r["day"], "when": _month_es(date.fromisoformat(r["day"]))}
+    out = {"ftp": round(ftp), "kg": round(kg, 1), "wkg": round(ftp / kg, 2), "best": None, "meta": None}
+    if meta and meta < kg - 0.2:
+        # perder peso con los mismos vatios equivale, subiendo, a tener este FTP con el peso de hoy
+        out["meta"] = {"kg": meta, "wkg": round(ftp / meta, 2), "equiv": round(ftp / meta * kg)}
+    if best:
+        k2 = meta if out["meta"] else kg
+        best["wkg"] = round(best["wkg"], 2)
+        best["faltan"] = max(0, round(best["wkg"] * k2 - ftp))
+        out["best"] = best
+    return out

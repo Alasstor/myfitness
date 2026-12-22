@@ -373,6 +373,33 @@ td .t{font-size:13px;color:var(--muted)}
 .bike-check td.ok{color:var(--ok)}.bike-check td.warn{color:var(--warn)}.bike-check td.bad{color:var(--bad)}
 tbody tr:hover td{background:var(--surface-2)}
 
+/* ---------- FUERZA, parón, inviernos y W/kg */
+.paron{margin-bottom:22px;border-color:var(--warn)}.paron p{margin:6px 0 12px;max-width:68ch}
+.str.toca{border-color:var(--accent)}
+.str-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px 20px;flex-wrap:wrap}
+#strBox{margin-top:14px}#strBox > .note{margin:0 0 4px}
+.str-e{border-top:1px solid var(--line);padding:14px 0}
+.str-e .h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
+.str-e .h b{font-size:18px}.str-e .h span{font-size:24px;font-weight:700;font-stretch:66%;font-variant-numeric:tabular-nums;white-space:nowrap}
+.str-e select{width:100%;max-width:520px}.str-e p{margin:6px 0 10px;max-width:70ch}.str-e p span{color:var(--ink);font-weight:600}
+.str-e .btn{min-width:8.4em;font-variant-numeric:tabular-nums}.str-e input{width:64px;flex:none;text-align:center;font-size:17px}
+.str-fin{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;border-top:1px solid var(--line);padding-top:14px}
+.str-fin input{width:64px;flex:none;margin-left:6px}#strRest{min-width:11em;font-variant-numeric:tabular-nums}#strRest.run,.str-e .btn.run{background:var(--accent-soft);border-color:var(--accent)}
+#strProg{margin-top:14px}#strProg summary{cursor:pointer;font-weight:700;font-size:15px;color:var(--accent)}
+.str-p{display:grid;grid-template-columns:170px minmax(0,1fr) minmax(0,1fr);gap:4px 14px;font-size:14px;padding:7px 0;border-top:1px solid var(--line)}#strHist{margin-top:10px}
+.win-row{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:2px 14px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:15px;font-variant-numeric:tabular-nums}
+.win-row > span:first-child{white-space:nowrap;font-stretch:80%}.win-row .note{grid-column:2/-1}.win-row.now > span:first-child,.win-row.now b{font-weight:800}.win-row b{text-align:right}
+.win-bar{position:relative;height:14px}.win-bar i{position:absolute;inset:0 auto 0 0;border-radius:0 4px 4px 0;background:var(--c5)}.win-bar i.t{background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)}
+.win-row.now .win-bar i:not(.t){background:var(--accent)}#winList{margin-top:12px}
+.wkg-n{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;margin-top:12px}.wkg-n div{display:flex;flex-direction:column}
+.wkg-n b{font-size:44px;line-height:1.05;font-weight:700;font-stretch:62%;font-variant-numeric:tabular-nums}
+.wkg-n .label i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}
+.wkg-n .now i,.wkg-bar i.now{background:var(--accent)}.wkg-n .meta i,.wkg-bar i.meta{background:var(--ok)}.wkg-n .best i,.wkg-bar i.best{background:var(--ink)}
+.wkg-bar{position:relative;height:6px;border-radius:3px;background:var(--line);margin:22px 7px 30px}
+.wkg-bar i{position:absolute;top:-5px;width:16px;height:16px;margin-left:-8px;border-radius:50%;box-shadow:0 0 0 2px var(--surface)}
+.wkg-bar em{position:absolute;top:14px;font-style:normal;font-size:12px;color:var(--muted)}.wkg-bar em.r{transform:translateX(-100%);white-space:nowrap}
+@media (max-width:760px){.str-p{grid-template-columns:1fr}.wkg-n{grid-template-columns:1fr 1fr}.wkg-n b{font-size:36px}.win-row{grid-template-columns:58px minmax(0,1fr) 58px}}
+
 /* ---------- CALENDARIO */
 body[data-acts=cal] [data-acts-v=lista],body[data-acts=lista] [data-acts-v=cal]{display:none!important}
 body[data-view=actividades][data-acts=cal] .rangebar{display:none}
@@ -664,6 +691,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 
       <div id="forma" hidden>
         <!-- HOY -->
+        <section class="card paron" data-pane="hoy" id="paronCard" hidden></section>
         <!-- RESUMEN (Hoy): cómo estás y cómo va la semana -->
         <section class="card glance" data-pane="hoy" id="glance" hidden>
           <p class="glance-state" id="glanceState"></p>
@@ -727,6 +755,11 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
             <p class="note" id="planFoot"></p>
             </details>
           </section>
+          <section class="card str" id="strCard" hidden>
+            <div class="str-head"><div><h2 id="strTitle">Fuerza</h2><p class="sub" id="strSub"></p></div><button type="button" class="btn" id="strOpen">Empezar</button></div>
+            <div id="strBox" hidden></div>
+            <details id="strProg" hidden><summary>Tu progreso</summary><div id="strHist"></div></details>
+          </section>
           <section class="status">
             <details id="statusMore" open>
               <summary class="pane-title">Cómo estás</summary>
@@ -789,6 +822,13 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
             <svg class="curve" id="curveChart" role="img" aria-label="Curva de potencia"></svg>
             <div class="legend" id="curveLegend"></div>
             <div class="mini-list curve-list" id="curveList"></div>
+          </section>
+
+          <section class="card wide" id="winCard" hidden>
+            <h2>Este invierno, frente a los anteriores</h2>
+            <p class="sub" id="winSub"></p>
+            <div id="winList"></div>
+            <p class="note" style="margin:10px 0 0">Barra llena: horas a estas alturas del invierno. Barra clara: el invierno entero, de noviembre a febrero.</p>
           </section>
 
           <section class="card wide" id="yearCard" hidden>
@@ -967,6 +1007,11 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
           <section class="card" id="eatPhone" hidden><h2>Comidas</h2><p class="sub">Las comidas se apuntan en el PC. En el móvil ves la figura, el peso y tu plan.</p></section>
         </div>
         <section class="card wide"><h2>Tu semana</h2><p class="sub" id="pwSub"></p><div class="pw" id="pw"></div></section>
+        <section class="card wide" id="wkgCard" hidden>
+          <h2>Vatios por kilo</h2>
+          <p class="sub">Une la forma y el peso: es lo que manda cuando la carretera sube.</p>
+          <div class="wkg-n" id="wkgNums"></div><div class="wkg-bar" id="wkgBar"></div><p id="wkgTxt" style="margin:0"></p>
+        </section>
         <section class="card wide">
           <div class="chart-head"><div><h2>Evolución del peso</h2><p class="sub" id="pesTrend"></p></div>
             <div class="seg" id="pesSeg"><button data-p="plan">Este plan</button><button data-p="todo">Todo</button></div></div>
@@ -1196,6 +1241,7 @@ async function loadData(){
     loadStats();
     loadVo2();
     loadPeso();
+    loadHabits();
     C.stale = true; if (document.body.dataset.view === 'actividades' && document.body.dataset.acts === 'cal') loadCal();
     renderTiles(); buildSelect(); renderActs(acts);
     if (!S.sel || !validSel(S.sel)) S.sel = ov.presets.length ? 'p:' + ov.presets[0].id : (ov.fields[0] ? 'f:' + ov.fields[0] : null);
@@ -2499,6 +2545,7 @@ function renderPeso(){
       (k.ok ? `Ahora aplica un ${nf((k.f - 1) * 100, 1)} %: Garmin dice ${kc(k.garmin)} kcal al día y tus datos apuntan a ${kc(k.real)}.` : 'Aún no se aplica.');
   }
   drawPeso();
+  renderWkg();
   figData();
 }
 function eatBar(extra){
@@ -2756,6 +2803,109 @@ $('#figViews').onclick = e => { const b = e.target.closest('button'); if (b){ co
   new ResizeObserver(() => { if (P.d && $('#figCanvas') && document.body.dataset.view === 'peso'){ drawPeso(); figReq(); } }).observe($('#pes'));
 }
 
+// ---------- FUERZA, aviso de parón, inviernos y vatios por kilo
+const H = {d:null, dr:null, open:false, t:null};
+const drKey = 'fuerza-borrador';
+async function loadHabits(){
+  try { H.d = await api('/api/habits'); } catch(e){ return; }
+  renderHabits();
+}
+async function habPost(path, body, msg){
+  try { H.d = await api(path, {method:'POST', body}); renderHabits(true); C.stale = true; if (document.body.dataset.view === 'actividades' && document.body.dataset.acts === 'cal') loadCal(); if (msg) toast(msg); return true; }
+  catch(e){ toast(e.message, true); return false; }
+}
+function renderHabits(force){
+  const d = H.d, phone = S.status.platform === 'android', p = d.paron, w = d.inviernos;
+  // --- aviso de parón
+  const pc = $('#paronCard'); pc.hidden = !p || !p.aviso;
+  if (!pc.hidden){
+    const viejo = S.status.last_sync && S.status.now - S.status.last_sync > 86400;
+    pc.innerHTML = `<h2>Llevas ${nf(p.dias)} días sin actividades</h2>
+      <p>${p.largos ? `De las ${nf(p.veces)} veces que has pasado ${nf(p.k)} días o más sin nada, ${nf(p.largos)} acabaron en un parón de dos semanas o más. ` : ''}Hoy bastan ${esc(p.propuesta)}</p>
+      ${viejo ? '<p class="note">Hace más de un día que no descargas datos: si has entrenado, pulsa Actualizar.</p>' : ''}
+      <div class="row"><button type="button" class="btn small" id="paronOk">He parado a propósito</button></div>`;
+    $('#paronOk').onclick = () => habPost('/api/habits', {paron_ok: p.last}, 'Vale. No te aviso hasta tu próxima actividad.');
+  }
+  // en el móvil, la app programa una notificación por si no la abres
+  try { if (phone && p && window.MyFitnessApp && MyFitnessApp.constancia) MyFitnessApp.constancia(p.last, !!p.silencio, p.movil[0], p.movil[1]); } catch(e){}
+  // --- inviernos
+  const wc = $('#winCard'); wc.hidden = !w || w.rows.length < 2;
+  if (!wc.hidden){
+    const now = w.rows.find(r => r.actual), old = w.rows.filter(r => !r.actual), mx = Math.max(...w.rows.map(r => r.total), 1), best = old.reduce((a, r) => !a || r.horas > a.horas ? r : a, null), dm = fdate(w.corte).replace(/ \d{4}$/, '');
+    $('#winSub').innerHTML = now ? `Del 1 de noviembre al ${dm} llevas <b>${nf(now.horas, 1)} h</b>${best ? now.horas >= best.horas ? `: tu mejor arranque de invierno. El siguiente fue el de ${best.inv}, con ${nf(best.horas, 1)} h` : `. Tu mejor arranque fue el de ${best.inv}, con ${nf(best.horas, 1)} h` : ''}.` : '';
+    $('#winList').innerHTML = [...w.rows].reverse().map(r => `<div class="win-row ${r.actual ? 'now' : ''}"><span>${r.inv}</span><span class="win-bar"><i class="t" style="width:${r.total / mx * 100}%"></i><i style="width:${r.horas / mx * 100}%"></i></span><b>${nf(r.horas, 1)} h</b><span class="note">${r.actual ? `${nf(r.dias)} días activos` : `${nf(r.total, 1)} h en todo el invierno`} · parón más largo: ${nf(r.paron)} ${r.paron === 1 ? 'día' : 'días'}</span></div>`).join('');
+  }
+  // --- fuerza
+  const f = d.fuerza, sc = $('#strCard'); sc.hidden = phone; if (phone) return;
+  $('#strTitle').textContent = f.toca ? `Hoy toca fuerza: rutina ${f.rutina.rut}` : 'Fuerza';
+  $('#strSub').innerHTML = `<b>${f.hechas} de ${f.meta}</b> esta semana. ${esc(f.por)}${f.toca || f.opcional ? ` Unos ${f.rutina.min} min, sin material.` : ''}`;
+  sc.classList.toggle('toca', f.toca);
+  $('#strOpen').textContent = H.open ? 'Cerrar' : f.toca ? 'Empezar' : `Ver rutina ${f.rutina.rut}`;
+  $('#strBox').hidden = !H.open;
+  if (H.open && (force || !$('#strBox').contains(document.activeElement) || !$('#strBox').children.length)) strForm();
+  $('#strProg').hidden = !f.logs.length;
+  if (f.logs.length) $('#strHist').innerHTML = (f.progreso.length ? f.progreso.map(x => `<div class="str-p"><b>${esc(x.nombre)}</b><span>${esc(x.antes)}</span><span class="${x.sube ? 'ok-t' : ''}">→ ${esc(x.ahora)}</span></div>`).join('') : '<p class="note">En cuanto repitas una rutina verás aquí lo que avanzas en cada ejercicio.</p>') +
+    '<div class="eat-list">' + f.logs.slice(-6).reverse().map(x => `<div class="eat-row"><span class="s">${fdate(x.day)}</span><span>Rutina ${x.rut}</span><span class="k">${nf(x.min)} min</span><span class="x"><button type="button" class="btn link" data-sx="${x.id}">Borrar</button></span></div>`).join('') + '</div>';
+}
+function strDraft(){
+  const r = H.d.fuerza.rutina, day = S.status.today, clave = r.ejercicios.map(e => e.id).join();
+  if (!H.dr){ try { H.dr = JSON.parse(localStorage.getItem(drKey)); } catch(e){} }
+  if (!H.dr || H.dr.day !== day || H.dr.rut !== r.rut || H.dr.clave !== clave || H.dr.veces !== r.veces)
+    H.dr = {id:uid(), day, rut:r.rut, clave, veces:r.veces, t0:null, min:'', sens:'bien', it:Object.fromEntries(r.ejercicios.map(e => [e.id, {lvl:e.lvl, sets:Array(r.series).fill('')}]))};
+  return H.dr;
+}
+const strSave = () => { try { localStorage.setItem(drKey, JSON.stringify(H.dr)); } catch(e){} };
+function strForm(){
+  const f = H.d.fuerza, r = f.rutina, D = strDraft(), u = e => e.uni === 's' ? ' s' : '';
+  $('#strBox').innerHTML = `<p class="note">${r.series} series de cada ejercicio, con ${f.descanso} s de descanso. ${r.series < 3 ? 'Empiezas con 2 para no acabar con agujetas en la bici. ' : ''}Antes, 3-4 min moviendo hombros, cadera y tobillos. Para el peso, una mochila con libros o botellas de agua (1 litro = 1 kg).</p>` +
+    r.ejercicios.map(e => `<div class="str-e" data-e="${e.id}"><div class="h"><b>${esc(e.nombre)}</b><span>${r.series} × ${e.obj}${u(e)}${e.lado ? ' por lado' : ''}</span></div>
+      <select data-lvl aria-label="Variante de ${esc(e.nombre)}">${e.variantes.map((v, i) => `<option value="${i}" ${i === +D.it[e.id].lvl ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+      <p class="note">${esc(e.como)} <span>${esc(e.nota)}</span></p>
+      <div class="row">${D.it[e.id].sets.map((v, i) => `<input type="text" inputmode="numeric" data-s="${i}" value="${esc(v)}" placeholder="${e.obj}" aria-label="${esc(e.nombre)}, serie ${i + 1}, en ${e.uni === 's' ? 'segundos' : 'repeticiones'}">`).join('')}<button type="button" class="btn small" data-ok>Serie hecha</button></div></div>`).join('') +
+    `<div class="str-fin"><button type="button" class="btn" id="strRest">Descanso ${f.descanso} s</button>
+      <label class="note">Minutos <input type="text" inputmode="numeric" id="strMin" value="${esc(D.min)}" placeholder="${r.min}"></label>
+      <span class="seg" id="strSens"><button type="button" data-v="facil">Me sobraba</button><button type="button" data-v="bien">Bien</button><button type="button" data-v="duro">Demasiado</button></span>
+      <button type="button" class="btn primary" id="strSave">Guardar sesión</button></div>
+    <label class="note" style="display:block;margin-top:12px"><input type="checkbox" id="strRod" ${f.rodilla ? 'checked' : ''}> Cuidar la rodilla: sentadilla a la silla en vez de sentadilla profunda. Si algo te duele, para. Si sigue doliendo, que te lo vean.</label>`;
+  strMarks();
+  $('#strRest').onclick = () => strRest();
+  $('#strMin').oninput = e => { D.min = e.target.value; strSave(); };
+  $('#strSens').onclick = e => { const b = e.target.closest('button'); if (b){ D.sens = b.dataset.v; strSave(); strMarks(); } };
+  $('#strRod').onchange = e => habPost('/api/habits', {rodilla: e.target.checked});
+  $('#strSave').onclick = async () => {
+    const mins = D.min || (D.t0 && Date.now() - D.t0 > 5 * 6e4 && Date.now() - D.t0 < 9e6 ? Math.round((Date.now() - D.t0) / 6e4) : r.min);
+    if (await habPost('/api/strength', {id: D.id, day: D.day, rut: D.rut, min: mins, sens: D.sens, items: Object.entries(D.it).map(([id, x]) => ({id, lvl: x.lvl, sets: x.sets}))}, 'Sesión guardada')){
+      H.dr = null; H.open = false; try { localStorage.removeItem(drKey); } catch(e){} if (H.fin) H.fin(); renderHabits(true);
+    }
+  };
+}
+function strMarks(){ document.querySelectorAll('#strSens button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === H.dr.sens)); }
+function strRest(btn){       // cuenta atrás en el botón pulsado
+  if (H.fin) H.fin();
+  const b = btn || $('#strRest'), txt = b.textContent, fin = Date.now() + H.d.fuerza.descanso * 1000;
+  H.fin = () => { clearInterval(H.t); b.classList.remove('run'); b.textContent = txt; H.fin = null; };
+  const tick = () => { const q = Math.ceil((fin - Date.now()) / 1000); if (!b.isConnected || q < -3){ H.fin(); return; } b.classList.toggle('run', q > 0); b.textContent = q > 0 ? `Descansa ${q} s` : '¡Siguiente!'; };
+  H.t = setInterval(tick, 250); tick();
+}
+$('#strBox').addEventListener('input', e => { const c = e.target.closest('.str-e'); if (!c) return; const x = H.dr.it[c.dataset.e]; if (e.target.dataset.s != null){ x.sets[+e.target.dataset.s] = e.target.value; H.dr.t0 = H.dr.t0 || Date.now(); } if ('lvl' in e.target.dataset) x.lvl = +e.target.value; strSave(); });
+$('#strBox').addEventListener('click', e => {
+  if (!e.target.closest('[data-ok]')) return; const c = e.target.closest('.str-e'), i = [...c.querySelectorAll('input[data-s]')].find(q => !q.value.trim());
+  if (!i){ toast('Ya tienes todas las series de este ejercicio.'); return; } i.value = i.placeholder; H.dr.it[c.dataset.e].sets[+i.dataset.s] = i.value; H.dr.t0 = H.dr.t0 || Date.now(); strSave(); strRest(e.target.closest('[data-ok]'));
+});
+$('#strOpen').onclick = () => { H.open = !H.open; renderHabits(true); };
+$('#strHist').onclick = e => { const b = e.target.closest('[data-sx]'); if (b) habPost('/api/strength', {id: b.dataset.sx, delete: true}, 'Borrada'); };
+function renderWkg(){
+  const x = P.d && P.d.wkg, c = $('#wkgCard'); c.hidden = !x; if (!x) return;
+  const pt = [['Ahora', x.wkg, `${nf(x.ftp)} W y ${kg1(x.kg)} kg`, 'now']];
+  if (x.meta) pt.push(['En tu meta', x.meta.wkg, `los mismos ${nf(x.ftp)} W y ${nf(x.meta.kg, x.meta.kg % 1 ? 1 : 0)} kg`, 'meta']);
+  if (x.best) pt.push(['Tu mejor marca', x.best.wkg, `${nf(x.best.ftp)} W y ${kg1(x.best.kg)} kg, ${x.best.when}`, 'best']);
+  const lo = Math.floor(Math.min(...pt.map(q => q[1])) * 2 - .6) / 2, hi = Math.ceil(Math.max(...pt.map(q => q[1])) * 2 + .3) / 2, X = v => (v - lo) / (hi - lo) * 100;
+  $('#wkgNums').innerHTML = pt.map(q => `<div class="${q[3]}"><span class="label"><i></i>${q[0]}</span><b>${nf(q[1], 2)}</b><span class="note">${esc(q[2])}</span></div>`).join('');
+  $('#wkgBar').innerHTML = pt.map(q => `<i class="${q[3]}" style="left:${X(q[1])}%" title="${q[0]}: ${nf(q[1], 2)} W/kg"></i>`).join('') + `<em class="l" style="left:0">${nf(lo, 1)}</em><em class="r" style="left:100%">${nf(hi, 1)} W/kg</em>`;
+  $('#wkgTxt').innerHTML = (x.meta ? `Llegar a ${nf(x.meta.kg, x.meta.kg % 1 ? 1 : 0)} kg sin perder vatios equivale, subiendo, a tener hoy un FTP de <b>${nf(x.meta.equiv)} W</b>. ` : '') +
+    (x.best ? x.best.faltan ? `Para igualar tu mejor marca te faltarían además ${nf(x.best.faltan)} W.` : 'Estás en tu mejor marca.' : '');
+}
+
 // ---------- CALENDARIO de actividades (pestaña Actividades)
 const C = {all:null, by:null, ym:null, vista:'mes', dia:null, off:new Set(), stale:true};
 const CAL_G = [['bici', 'Bici y rodillo'], ['correr', 'Carrera y cinta'], ['nadar', 'Natación'], ['cardio', 'Elíptica y cardio'], ['otros', 'Otros']];
@@ -2773,6 +2923,10 @@ async function loadCal(){
     if (C.stale || !C.all){
       const l = await api(`/api/activities?start=2000-01-01&end=${today}`);
       C.all = l.filter(a => a.start).map(a => ({...a, day:a.start.slice(0, 10), g:calG(a.type)})).sort((a, b) => a.start < b.start ? -1 : 1);
+      // la fuerza apuntada sin reloj también es actividad
+      const f = (H.d || (H.d = await api('/api/habits'))).fuerza;
+      f.logs.filter(x => f.sin_reloj.includes(x.day)).forEach(x => C.all.push({start:x.day, day:x.day, g:'otros', type:'strength_training', name:`Fuerza, rutina ${x.rut}`, duration:x.min * 60}));
+      C.all.sort((a, b) => a.start < b.start ? -1 : 1);
       C.by = {}; C.all.forEach(a => (C.by[a.day] = C.by[a.day] || []).push(a)); C.stale = false;
     }
     if (!C.ym) C.ym = today.slice(0, 7);
@@ -2844,7 +2998,7 @@ function calDay(){
   box.hidden = !l.length; if (!l.length) return;
   const s = calSum(l), an = S.sessions && S.sessions.days.some(x => x.day === C.dia);
   box.innerHTML = `<div class="chart-head"><div><h2>${esc(dayLong(C.dia))}</h2><p class="sub">${calHM(s.min)}${s.load ? ` · carga ${nf(s.load)}` : ''}</p></div>${an ? '<button type="button" class="btn small" id="calVer">Ver cómo fue la sesión</button>' : ''}</div>
-    <div class="eat-list">${l.map(a => `<div class="cal-row"><i class="cg-${a.g}"></i><span><b>${esc(a.name || actName(a))}</b><small>${esc(a.start.slice(11, 16))} · ${esc(actName(a))}</small></span>
+    <div class="eat-list">${l.map(a => `<div class="cal-row"><i class="cg-${a.g}"></i><span><b>${esc(a.name || actName(a))}</b><small>${a.start.length > 10 ? esc(a.start.slice(11, 16)) : 'apuntada en la app'} · ${esc(actName(a))}</small></span>
       <span class="d">${[calHM((a.duration || 0) / 60), a.distance ? nf(a.distance / 1000, 2) + ' km' : '', a.distance ? speedCell(a) : '', a.avgHR ? nf(a.avgHR) + ' ppm' : '', a.load != null ? `carga ${a.load_est ? '≈ ' : ''}${nf(a.load)}` : ''].filter(x => x && x !== '–').join(' · ')}</span></div>`).join('')}</div>`;
   const v = $('#calVer'); if (v) v.onclick = async () => {
     try { const x = await api('/api/session?day=' + C.dia); setView('sesiones', true); renderSession(x, $('#sesDetail'), dayLong(x.day)); $('#sesDetail').scrollIntoView({block: 'start'}); } catch(e){ toast(e.message, true); }

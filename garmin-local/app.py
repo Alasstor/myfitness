@@ -32,9 +32,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import alimentos
+import constancia
 import figura
 import fitvo2
 import forma
+import fuerza
 import intervals
 import peso
 import sesion
@@ -316,6 +318,9 @@ def _prepare(con):
     con.execute("""CREATE TABLE IF NOT EXISTS weights(day TEXT PRIMARY KEY, kg REAL, waist REAL, updated REAL)""")
     con.execute("""CREATE TABLE IF NOT EXISTS meals(
         id TEXT PRIMARY KEY, day TEXT, slot TEXT, text TEXT, kcal REAL, prot REAL, json TEXT, updated REAL)""")
+    # Sesiones de fuerza apuntadas en la app (series y repeticiones de cada ejercicio)
+    con.execute("""CREATE TABLE IF NOT EXISTS strength(
+        id TEXT PRIMARY KEY, day TEXT, rut TEXT, minutes REAL, sens TEXT, json TEXT, updated REAL)""")
     con.execute("""CREATE TABLE IF NOT EXISTS foods(name TEXT PRIMARY KEY, kcal REAL, prot REAL, updated REAL)""")
 
 
@@ -959,7 +964,7 @@ def import_backup(raw):
             raise ApiError("config.json no es válido.", 400)
         cfg = load_config()
         cfg.update({k: v for k, v in new.items() if k in ("api_key", "intervals_key", "fc_max", "fc_reposo", "sexo", "ftp",
-                                                  "peso", "subida_forma", "prueba_w", "zones", "peso_plan")})
+                                                  "peso", "subida_forma", "prueba_w", "zones", "peso_plan", "cuidar_rodilla", "paron_ok")})
         save_config(cfg)
         G.reset()
         done.append("tu clave y tus ajustes" if new.get("api_key") else "tus ajustes")
@@ -1293,10 +1298,111 @@ def weight_data():
     except Exception:
         log("AVISO", "Peso: no se pudo leer el estado de recuperación", exc=True)
     cfg = load_config().get("peso_plan") or {}
+    con = db()
+    acts = [json.loads(j) for (j,) in con.execute("SELECT json FROM activities ORDER BY day")]
+    con.close()
     p = peso.plan(today.isoformat(), spend, meals, [(x["day"], x["kg"]) for x in pes if x["kg"]], cfg, cuerpo)
-    return {"plan": p, "pesajes": pes, "altura": height, "comidas": log_, "frecuentes": often, "platos": foods, "slots": SLOTS,
+    wkg = None
+    try:
+        ftp = ((fitness_data() or {}).get("plan") or {}).get("ftp")
+        wkg = stats.vatios_kilo(acts, [(x["day"], x["kg"]) for x in pes if x["kg"]], ftp, (p.get("tend") or {}).get("kg"), p["cfg"]["meta"])
+    except Exception:
+        log("AVISO", "Peso: no se pudieron calcular los vatios por kilo", exc=True)
+    return {"plan": p, "wkg": wkg, "pesajes": pes, "altura": height, "comidas": log_, "frecuentes": often, "platos": foods, "slots": SLOTS,
             "figura": {"pesos": figura.PESOS, "cintura": figura.CINTURA, "puntos": figura.N_PUNTOS, "vertices": figura.N_VERTICES,
                         "triangulos": figura.N_TRIANGULOS}}
+
+
+# ---------------------------------------------------------------- fuerza y constancia
+
+def _strength_logs(con):
+    return [{"id": i, "day": d, "rut": r, "min": m, "sens": s, "items": json.loads(j)}
+            for i, d, r, m, s, j in con.execute("SELECT id, day, rut, minutes, sens, json FROM strength ORDER BY day, updated")]
+
+
+def habits_data():
+    """Tarjetas de fuerza, aviso de parón e inviernos."""
+    today = date.today().isoformat()
+    con = db()
+    acts = [json.loads(j) for (j,) in con.execute("SELECT json FROM activities ORDER BY day")]
+    logs = _strength_logs(con)
+    pain = con.execute("SELECT count(*) FROM feelings WHERE pain=1 AND day>=?",
+                       ((date.today() - timedelta(days=21)).isoformat(),)).fetchone()[0]
+    con.close()
+    cfg = load_config()
+    rod = cfg.get("cuidar_rodilla", True)
+    plan = (fitness_data() or {}).get("plan") or {}
+    dia = lambda a: (a.get("startTimeLocal") or a.get("startTimeGMT") or "")[:10]
+    tipo = lambda a: ((a.get("activityType") or {}).get("typeKey") or "") if isinstance(a.get("activityType"), dict) else ""
+    acts = [a for a in acts if dia(a)]
+    garmin_f = {dia(a) for a in acts if "strength" in tipo(a)}
+    apuntadas = {x["day"] for x in logs}
+    hoy = [a for a in acts if dia(a) == today and "strength" not in tipo(a)]
+    est = fuerza.estado(today, garmin_f | apuntadas, plan, any(sesion.done_kind(a) in ("calidad", "tempo") for a in hoy), bool(hoy))
+    prox = "B" if logs and logs[-1]["rut"] == "A" else "A"
+    goal = plan.get("goal") or {}
+    extra = [(x["day"], (x["min"] or 0) * 60) for x in logs if x["day"] not in garmin_f]     # la de Garmin ya está en las actividades
+    bici = next((forma.sport_group(tipo(a)) for a in reversed(acts)), None)
+    return {
+        "today": today,
+        "fuerza": {**est, "rodilla": rod, "rutina": fuerza.rutina(prox, logs, rod, bool(goal.get("deload"))), "descanso": fuerza.DESCANSO,
+                   "progreso": fuerza.progreso(logs), "logs": [{k: x[k] for k in ("id", "day", "rut", "min", "sens")} for x in logs[-60:]],
+                   "sin_reloj": sorted(d for d, _ in extra)},
+        "paron": constancia.paron({dia(a) for a in acts} | apuntadas, today, cfg.get("paron_ok"),
+                                  plan.get("kind") in ("descanso", "recuperacion") and plan.get("day") == today, bool(pain),
+                                  {"Ciclismo": "rodillo", "Carrera": "elíptica o cinta", "Natación": "natación"}.get(bici)),
+        "inviernos": constancia.inviernos([(dia(a), a.get("duration") or 0) for a in acts] + extra, today),
+    }
+
+
+@db_retry
+def save_strength(body):
+    """Guarda (o borra) una sesión de fuerza. El identificador lo pone la página: repetir no duplica."""
+    sid = str(body.get("id") or "")
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,40}", sid):
+        raise ApiError("Falta el identificador de la sesión.", 400)
+    if body.get("delete"):
+        con = db()
+        with con:
+            con.execute("DELETE FROM strength WHERE id=?", (sid,))
+        con.close()
+        log("INFO", "Sesión de fuerza borrada")
+        return habits_data()
+    day, rut = _past_day(body.get("day")), body.get("rut")
+    if rut not in fuerza.RUTINAS:
+        raise ApiError("No conozco esa rutina.", 400)
+    items = []
+    for it in body.get("items") or []:
+        if not isinstance(it, dict) or it.get("id") not in fuerza.E:
+            continue
+        n, sets = len(fuerza.E[it["id"]][6]), []
+        for v in (it.get("sets") or [])[:8]:
+            if v not in (None, ""):
+                sets.append(round(_num_in(v, 0, 600, fuerza.E[it["id"]][0])))
+        if any(sets):
+            items.append({"id": it["id"], "lvl": min(max(int(it.get("lvl") or 0), 0), n - 1), "sets": sets})
+    if not items:
+        raise ApiError("Apunta al menos una serie.", 400)
+    mins = _num_in(body.get("min") or 20, 1, 240, "Minutos")
+    sens = body.get("sens") if body.get("sens") in ("facil", "bien", "duro") else "bien"
+    con = db()
+    with con:
+        con.execute("INSERT OR REPLACE INTO strength(id, day, rut, minutes, sens, json, updated) VALUES (?,?,?,?,?,?,?)",
+                    (sid, day, rut, mins, sens, json.dumps(items), time.time()))
+    con.close()
+    log("INFO", f"Fuerza guardada: {day}, rutina {rut}, {len(items)} ejercicios, {round(mins)} min")
+    return habits_data()
+
+
+def save_habits(body):
+    cfg = load_config()
+    if "rodilla" in body:
+        cfg["cuidar_rodilla"] = bool(body["rodilla"])
+    if "paron_ok" in body:       # «es a propósito»: calla hasta que haya una actividad nueva
+        cfg["paron_ok"] = str(body["paron_ok"])[:10] if body["paron_ok"] else None
+    save_config(cfg)
+    log("INFO", "Constancia: " + ", ".join(sorted(k for k in ("rodilla", "paron_ok") if k in body)))
+    return habits_data()
 
 
 def own_foods():
@@ -2215,6 +2321,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(stats_data())
         elif u.path == "/api/weight":
             self.send_json(weight_data())
+        elif u.path == "/api/habits":
+            self.send_json(habits_data())
         elif u.path in ("/api/figure", "/api/figure/skin", "/api/figure/relief"):
             skin = u.path != "/api/figure"
             data = figura.datos() if not skin else figura.piel() if u.path.endswith("skin") else figura.relieve()
@@ -2318,6 +2426,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(save_feeling(body))
             elif u.path == "/api/food/estimate":
                 self.send_json(estimate_meal(body))
+            elif u.path == "/api/strength":
+                self.send_json(save_strength(body))
+            elif u.path == "/api/habits":
+                self.send_json(save_habits(body))
             elif u.path == "/api/meal":
                 self.send_json(save_meal(body))
             elif u.path == "/api/meal/delete":

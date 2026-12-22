@@ -53,6 +53,14 @@ PESO Y COMIDAS (pestaña Peso)
 - Desde la cuarta semana corrige el gasto comparando lo que comes con lo que baja tu peso.
 - Son estimaciones, no un plan médico.
 
+FUERZA Y CONSTANCIA
+- En Hoy, dos rutinas de fuerza sin material (A y B), dos días por semana. La app elige días
+  suaves, deja 48 horas entre una y otra y sube repeticiones o variante según lo que apuntes.
+  Se apunta en el PC. Si además la grabas en el reloj como Fuerza, contará su carga.
+- Aviso de parón: a los 4 días sin actividades, en la app; a los 5 y a los 10, una notificación en
+  el móvil. "He parado a propósito" lo calla hasta tu próxima actividad.
+- En Tendencias, este invierno frente a los anteriores. En Peso, tus vatios por kilo.
+
 ENVIAR EL ENTRENO AL EDGE
 La clave de Garmin es de solo lectura, así que los entrenos van por Intervals.icu (gratis):
 1. En intervals.icu: Settings → Connections → conecta Garmin y marca "Upload planned workouts".
