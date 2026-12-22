@@ -378,7 +378,8 @@ td .t{font-size:13px;color:var(--muted)}
 .ses-row .v{font-weight:600;display:flex;gap:8px;align-items:baseline}
 .ses-row .v::before{content:"";flex:none;width:8px;height:8px;border-radius:2px;background:var(--ok);transform:translateY(-1px)}
 .ses-row .v.warn::before{background:var(--warn)}.ses-row .v.bad::before{background:var(--bad)}
-.ses-row .a{grid-column:2;font-size:13px;color:var(--muted)}
+.ses-row .a,.ses-row .p{grid-column:2;font-size:13px;color:var(--muted)}
+.ses-row .p b{color:var(--ink);font-weight:600}
 .ses-month{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:16px 0 4px}
 .goal-line{margin:4px 0 8px;font-size:15px}
 .goal .progress{margin:0 0 6px}
@@ -791,7 +792,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
           <section class="card session" id="sesDetail" hidden></section>
           <section class="card">
             <h2>Sesiones</h2>
-            <p class="sub">Cada día con actividades del último año: si cumpliste lo que tocaba y cómo respondió tu cuerpo. Toca un día para ver el detalle.</p>
+            <p class="sub">Cada día con actividades del último año: si cumpliste lo que tocaba y cómo respondió tu cuerpo. Arriba sale la última; toca otro día para ver su detalle.</p>
             <p class="note" id="sesPending" hidden></p>
             <div id="sesList" class="ses-list"><p class="note">Cargando…</p></div>
           </section>
@@ -2252,17 +2253,27 @@ async function loadSessions(){
       const m = x.day.slice(0, 7);
       if (m !== month){ month = m; html += `<div class="ses-month">${MONTHS_LONG[+m.slice(5) - 1]} ${m.slice(0, 4)}</div>`; }
       const acts = (x.acts || []).map(a => `${esc(SES_TYPE[a.type] || a.type)} ${nf(a.minutes)} min`).join(' + ');
-      html += `<button class="ses-row" data-day="${x.day}"><span class="d">${esc(dayLong(x.day))}</span><span class="v ${LV[x.level] || ''}">${esc(x.verdict)}</span><span class="a">${acts}${x.purpose ? ' · ' + esc(x.purpose) : ''}${x.body ? ' · ' + esc(x.body) : ''}</span></button>`;
+      html += `<button class="ses-row" data-day="${x.day}"><span class="d">${esc(dayLong(x.day))}</span><span class="v ${LV[x.level] || ''}">${esc(x.verdict)}</span><span class="a">${acts}${x.body ? ' · ' + esc(x.body) : ''}</span>${x.purpose ? `<span class="p">Para qué sirvió: <b>${esc(x.purpose)}</b></span>` : ''}</button>`;
     }
     $('#sesList').innerHTML = html || '<p class="note">Aún no hay sesiones en el último año.</p>';
+    openLastSession(d.days[0]);
     return d;
   } catch(e){ $('#sesList').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+// En Sesiones, la última sale ya abierta; si tocas otro día, se queda el que has elegido
+async function openLastSession(last){
+  if (!last || S.sesPicked) return;
+  try {
+    const x = await api('/api/session?day=' + last.day);
+    if (!S.sesPicked) renderSession(x, $('#sesDetail'), `Tu última sesión · ${dayLong(last.day)}`);
+  } catch(e){}
 }
 const SES_TYPE = {indoor_cycling: 'Rodillo', virtual_ride: 'Rodillo', cycling: 'Bici', road_biking: 'Bici', gravel_cycling: 'Bici', mountain_biking: 'Bici',
   elliptical: 'Elíptica', indoor_cardio: 'Cardio', running: 'Carrera', street_running: 'Carrera', trail_running: 'Carrera', track_running: 'Carrera',
   treadmill_running: 'Cinta', lap_swimming: 'Natación', open_water_swimming: 'Aguas abiertas', walking: 'Caminata', strength_training: 'Fuerza', hiit: 'HIIT', indoor_rowing: 'Remo'};
 $('#sesList').onclick = async e => {
   const b = e.target.closest('[data-day]'); if (!b) return;
+  S.sesPicked = true;
   try {
     const x = await api('/api/session?day=' + b.dataset.day);
     renderSession(x, $('#sesDetail'), dayLong(x.day));
@@ -3025,6 +3036,7 @@ function calDay(){
     <div class="eat-list">${l.map(a => `<div class="cal-row"><i class="cg-${a.g}"></i><span><b>${esc(a.name || actName(a))}</b><small>${a.start.length > 10 ? esc(a.start.slice(11, 16)) : 'apuntada en la app'} · ${esc(actName(a))}</small></span>
       <span class="d">${[calHM((a.duration || 0) / 60), a.distance ? nf(a.distance / 1000, 2) + ' km' : '', a.distance ? speedCell(a) : '', a.avgHR ? nf(a.avgHR) + ' ppm' : '', a.load != null ? `carga ${a.load_est ? '≈ ' : ''}${nf(a.load)}` : ''].filter(x => x && x !== '–').join(' · ')}</span></div>`).join('')}</div>`;
   const v = $('#calVer'); if (v) v.onclick = async () => {
+    S.sesPicked = true;
     try { const x = await api('/api/session?day=' + C.dia); setView('sesiones', true); renderSession(x, $('#sesDetail'), dayLong(x.day)); $('#sesDetail').scrollIntoView({block: 'start'}); } catch(e){ toast(e.message, true); }
   };
 }
