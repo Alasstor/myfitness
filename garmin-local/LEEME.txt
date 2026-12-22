@@ -36,6 +36,8 @@ QUÉ TIENE
 - Calendario de actividades (pestaña Actividades): por mes, con el total de cada semana, y por
   año, comparado con el periodo anterior. Toca un día para ver sus sesiones y un deporte para
   ocultarlo o mostrarlo.
+- Para qué sirvió cada sesión (Hoy y Sesiones): qué trabajó más (base, tempo, umbral, VO2máx...),
+  con los minutos en cada intensidad y tus parciales más rápidos corriendo.
 - Lista de actividades con filtro por tipo y descarga del archivo original de cada una.
 - "Ver los datos tal como los envía Garmin", para revisar cualquier día.
 - En Ajustes, "Probar un endpoint" para consultar cualquier otra ruta de la API.

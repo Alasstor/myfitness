@@ -318,6 +318,226 @@ def find_test(s, watts):
 
 
 
+# ---------------------------------------------------------------- para qué sirvió
+
+# Franjas de intensidad: % del umbral de pulso (casi las de Friel) o de la FTP en bici (Coggan)
+BANDS = ("recuperacion", "base", "tempo", "umbral", "vo2")
+HR_CUT = (0.75, 0.87, 0.95, 1.03)
+PW_CUT = (0.55, 0.76, 0.91, 1.06)
+DOSE = {"base": 40, "tempo": 25, "umbral": 15, "vo2": 8}      # minutos que ya son un estímulo claro
+BAND_NAME = {"recuperacion": "Muy suave", "base": "Base", "tempo": "Tempo", "umbral": "Umbral", "vo2": "VO2máx"}
+USE_NAME = {"base": "base aeróbica", "tempo": "tempo", "umbral": "umbral", "vo2": "VO2máx",
+            "anaerobico": "capacidad anaeróbica", "fondo": "resistencia de fondo"}
+USE_WHY = {"base": "El corazón y los músculos aprenden a gastar menos al mismo ritmo; es lo que sostiene todo lo demás.",
+           "tempo": "Aguantar a ritmo medio-alto. Cansa más que la zona 2 y sube el umbral menos que las series.",
+           "umbral": "Sube el ritmo fuerte que puedes aguantar mucho rato.",
+           "vo2": "Sube tu techo: el oxígeno que puedes usar cuando vas casi a tope.",
+           "anaerobico": "Esfuerzos cortos y muy fuertes: cambios de ritmo, repechos y finales.",
+           "fondo": "Aguantar más tiempo en marcha con el cansancio encima."}
+GARMIN_USE = {"RECOVERY": "recuperación", "AEROBIC_BASE": "base aeróbica", "TEMPO": "tempo",
+              "LACTATE_THRESHOLD": "umbral", "VO2MAX": "VO2máx", "ANAEROBIC_CAPACITY": "capacidad anaeróbica",
+              "SPEED": "velocidad"}
+_GARMIN_BAND = {"AEROBIC_BASE": "base", "TEMPO": "tempo", "LACTATE_THRESHOLD": "umbral", "VO2MAX": "vo2",
+                "ANAEROBIC_CAPACITY": "anaerobico", "SPEED": "anaerobico", "RECOVERY": "recuperacion"}
+
+
+def _band(v, cuts):
+    return BANDS[sum(1 for c in cuts if v >= c)]
+
+
+def intensity(a, s, lthr):
+    """Minutos de una actividad en cada franja de intensidad, y de dónde salen.
+
+    Bici con potencia: media de 1 min frente a la FTP que usó Garmin ese día (NP / IF). Resto: el
+    pulso de la serie frente al umbral. Sin serie (natación): las zonas de Garmin; la Z5 empieza en
+    el umbral, así que solo cuenta como VO2máx si Garmin la etiquetó así o como anaeróbica."""
+    out = dict.fromkeys(BANDS, 0.0)
+    ifac, np_ = a.get("intensityFactor") or 0, a.get("normPower") or 0
+    step = BIN / 60
+    if s and s.get("power") and ifac > 0.3 and np_ and forma.sport_group(_type(a)) == "Ciclismo":
+        ftp, p = np_ / ifac, s["power"]
+        for i in range(len(p)):
+            w = _mean(p[max(0, i - 3):i + 3])
+            if w is not None:
+                out[_band(w / ftp, PW_CUT)] += step
+        return out, "power", ftp
+    if s and s.get("hr") and lthr:
+        for h in s["hr"]:
+            if h:
+                out[_band(h / lthr, HR_CUT)] += step
+        if sum(out.values()) >= 5:
+            return out, "hr", lthr
+        out = dict.fromkeys(BANDS, 0.0)
+    z = [(a.get(f"hrTimeInZone_{i}") or 0) / 60 for i in range(1, 6)]
+    if sum(z) >= 5:
+        for k, m in zip(BANDS, z[:4]):
+            out[k] += m
+        out["vo2" if a.get("trainingEffectLabel") in ("VO2MAX", "ANAEROBIC_CAPACITY") else "umbral"] += z[4]
+        return out, "zones", None
+    return None, None, None
+
+
+def best_km(s):
+    """El kilómetro más rápido de la serie: (pulso medio, pulso máximo) mientras lo corrías."""
+    v, hr = (s or {}).get("speed"), (s or {}).get("hr")
+    if not v or not hr:
+        return None
+    d, i, best = 0.0, 0, None
+    for j in range(len(v)):
+        d += (v[j] or 0) / 3.6 * BIN
+        while d - (v[i] or 0) / 3.6 * BIN >= 1000:
+            d -= (v[i] or 0) / 3.6 * BIN
+            i += 1
+        if d >= 1000 and (best is None or (j - i + 1) / d < best[0]):
+            best = ((j - i + 1) / d, i, j)
+    hs = [h for h in hr[best[1]:best[2] + 1] if h] if best else []
+    return (round(sum(hs) / len(hs)), max(hs)) if hs else None
+
+
+RUN_SPLITS = ((1000, "1 km"), (1609, "1 milla"), (5000, "5 km"))
+OUTDOOR_RUN = ("running", "street_running", "trail_running", "track_running")
+
+
+def _when(day, ref):
+    d = date.fromisoformat(day)
+    return f"{d.day} de {forma.MESES[d.month - 1]}" + (f" de {d.year}" if day[:4] != ref[:4] else "")
+
+
+def run_marks(a, acts, s=None):
+    """Mejores parciales de una carrera en exterior frente a las anteriores: solo si es lo más rápido
+    que hay guardado o lo más rápido en 60 días o más. Garmin no da el parcial de todas las carreras:
+    por eso se dice desde cuándo hay dato. acts: todas las actividades."""
+    day = (a.get("startTimeLocal") or "")[:10]
+    if _type(a) not in OUTDOOR_RUN:
+        return []
+    best, recent, first = [], [], None
+    for m, label in RUN_SPLITS:
+        v = a.get(f"fastestSplit_{m}")
+        prev = sorted(((b.get("startTimeLocal") or "")[:10], b[f"fastestSplit_{m}"]) for b in acts
+                      if _type(b) in OUTDOOR_RUN and b.get(f"fastestSplit_{m}") and (b.get("startTimeLocal") or "")[:10] < day)
+        if not v or len(prev) < 3:
+            continue
+        faster = [d for d, x in prev if x <= v]
+        if not faster:
+            bd, bv = min(prev, key=lambda x: x[1])
+            first = min(first or prev[0][0], prev[0][0])
+            best.append(f"{label} en {_pace(v)} (antes {_pace(bv)}, el {_when(bd, day)})")
+        elif (date.fromisoformat(day) - date.fromisoformat(faster[-1])).days >= 60:
+            recent.append(f"{label} en {_pace(v)} (desde el {_when(faster[-1], day)})")
+    out = []
+    if best:
+        out.append(f"Lo más rápido desde que hay dato ({_when(first, day)}): " + ", ".join(best) + ".")
+    if recent:
+        out.append("Lo más rápido en meses: " + ", ".join(recent) + ".")
+    h = best_km(s) if any("1 km en" in x for x in out) else None
+    if h:
+        out[0] += f" Ese kilómetro, a {h[0]} ppm de media."
+    return out
+
+
+def _join(xs):
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + (" e " if xs[-1].startswith("i") else " y ") + xs[-1]
+
+
+def purpose(acts, streams, ctx, planned=None):
+    """Para qué sirvió lo que hiciste en el día: qué capacidad trabajaste más y con qué datos.
+
+    Minutos en cada franja (intensity) / minutos que ya son un estímulo claro (DOSE); la mayor
+    proporción es lo principal y las que pasan de la mitad, lo secundario. El efecto anaeróbico de
+    Garmin (2 o más) añade la capacidad anaeróbica, y 90 min o más, la resistencia de fondo."""
+    lthr = ctx.get("lthr")
+    tot, srcs, hr_top, secs, ftp = dict.fromkeys(BANDS, 0.0), set(), 0, 0, None
+    strength = [a for a in acts if _type(a) == "strength_training"]
+    train = [a for a in acts if _type(a) not in ("walking", "hiking", "strength_training")]
+    marks = []
+    for a in train:
+        s = streams.get(a.get("activityId"))
+        m, src, ref = intensity(a, s, lthr)
+        secs += a.get("movingDuration") or a.get("duration") or 0
+        hr_top = max(hr_top, a.get("maxHR") or 0)
+        marks += run_marks(a, ctx.get("every") or [], s)
+        if m:
+            srcs.add(src)
+            ftp = ref if src == "power" else ftp
+            for k in BANDS:
+                tot[k] += m[k]
+    if not train:
+        if strength:
+            return {"title": "Fuerza", "main": "fuerza", "why": "Músculo y articulaciones más resistentes: protege del desgaste "
+                    "de correr y ayuda a no perder músculo al bajar de peso. Casi no cuenta para la forma aeróbica.", "facts": [], "bands": []}
+        return None
+    if not srcs:
+        return {"title": "No se puede saber", "main": None, "why": "Sin pulso ni potencia no hay forma de medir qué trabajaste.",
+                "facts": marks, "bands": []}
+    te_aer = max((a.get("aerobicTrainingEffect") or 0) for a in train)
+    te_an = max((a.get("anaerobicTrainingEffect") or 0) for a in train)
+    score = {k: tot[k] / d for k, d in DOSE.items()}
+    # Con una dosis completa de umbral y VO2máx entre los dos, manda eso: el rato a ritmo medio de
+    # alrededor (calentar, recuperar entre esfuerzos) no es para lo que sirvió la sesión
+    main = max(("vo2", "umbral") if score["vo2"] + score["umbral"] >= 1 else score, key=score.get)
+    if te_an >= 3 and te_an > te_aer:
+        main, score["anaerobico"] = "anaerobico", 9
+    small = score[main] < 0.5
+    also = []
+    if not small:
+        hard = main in ("vo2", "umbral", "anaerobico")
+        also = sorted((k for k, v in score.items() if k != main and v >= 0.5
+                       and not (hard and k in ("tempo", "base"))), key=lambda k: -score[k])
+        if te_an >= 2 and main != "anaerobico":
+            also.append("anaerobico")
+        if secs >= 90 * 60:
+            also.append("fondo")
+    n = {k: round(v) for k, v in tot.items()}
+    if small:
+        easy = tot["recuperacion"] >= 0.5 * sum(tot.values())
+        title = "Base aeróbica ligera" if te_aer >= 3 else "Recuperación" if easy else "Estímulo pequeño"
+        why = ("Casi todo a pulso bajo: suma volumen y ayuda a mantener la base, sin tocar el umbral ni el VO2máx." if te_aer >= 3 else
+               "Moverte sin cansarte. No sube la forma, ayuda a llegar descansado a la siguiente." if easy else
+               f"Poco rato en cualquier intensidad como para mejorar algo en concreto; suma volumen (lo que más, {n[main]} min de {USE_NAME[main]}).")
+    else:
+        title = USE_NAME[main][0].upper() + USE_NAME[main][1:]
+        if also:
+            title += "; también " + _join([USE_NAME[k] for k in also])
+        why = USE_WHY[main]
+    facts = []
+
+    def rng(k):
+        """El rango de la franja, si todo el día se midió igual."""
+        if len(srcs) != 1 or "zones" in srcs:
+            return ""
+        cuts, ref, u = (PW_CUT, ftp, "W") if "power" in srcs else (HR_CUT, lthr, "ppm")
+        i = BANDS.index(k)
+        lo = math.ceil(cuts[i - 1] * ref)
+        return f" a {lo} {u} o más" if i == 4 else f" entre {lo} y {math.ceil(cuts[i] * ref) - 1} {u}"
+    if not small:
+        for k in [main] + also:
+            if k in DOSE:
+                top = f", con un máximo de {round(hr_top)}" if k == "vo2" and srcs == {"hr"} else ""
+                facts.append(f"{USE_NAME[k][0].upper() + USE_NAME[k][1:]}: {n[k]} min{rng(k)}{top}."
+                             + ("" if k == main else " " + USE_WHY[k]))
+            elif k == "anaerobico":
+                facts.append(f"Capacidad anaeróbica: efecto {_es(te_an, 1)} de 5 según Garmin, "
+                             + ("de los que mantienen." if te_an < 3 else "de los que mejoran.")
+                             + ("" if k == main else " " + USE_WHY[k]))
+            else:
+                facts.append(f"Resistencia de fondo: {round(secs / 60)} min en marcha. " + USE_WHY[k])
+    if planned in ("aerobico", "larga") and main in ("vo2", "umbral", "tempo", "anaerobico") and tot["base"] < 0.5 * DOSE["base"]:
+        facts.append(f"Base aeróbica, que era lo que tocaba: solo {n['base']} min.")
+    facts += marks
+    if te_aer:
+        eff = ("excesivo: pide más descanso del normal" if te_aer >= 5 else "de los que mejoran mucho la forma" if te_aer >= 4
+               else "de los que mejoran la forma" if te_aer >= 3 else "de los que mantienen la forma, sin subirla" if te_aer >= 2
+               else "poco efecto en la forma" if te_aer >= 1 else "sin efecto en la forma")
+        txt = f"Tamaño del estímulo: efecto aeróbico {_es(te_aer, 1)} de 5 según Garmin, {eff}."
+        lab = max(train, key=lambda a: a.get("activityTrainingLoad") or 0).get("trainingEffectLabel")
+        if lab in GARMIN_USE and not small and _GARMIN_BAND[lab] != main:
+            txt += f" Garmin la etiqueta como {GARMIN_USE[lab]}."
+        facts.append(txt)
+    on = {main, *also} if not small else set()
+    return {"title": title, "main": None if small else main, "why": why, "facts": facts,
+            "bands": [{"key": k, "name": BAND_NAME[k], "min": n[k], "on": k in on} for k in BANDS]}
+
+
 # ---------------------------------------------------------------- valoración de un día
 
 def analyze_day(day, acts, streams, plan, ctx):
@@ -479,15 +699,16 @@ def analyze_day(day, acts, streams, plan, ctx):
             x["items"].append(("ok", f"Tu nota: «{fe['note']}»."))
         r = x.get("range")
         if r:
-            what = "potencia" if r["key"] == "power" else "pulso"
+            what = "la potencia" if r["key"] == "power" else "el pulso"
             unit = "W" if r["key"] == "power" else "ppm"
             rng = (f"{r['lo']}–{r['hi']} {unit}" if r["lo"] is not None and r["hi"] is not None
                    else f"hasta {r['hi']} {unit}" if r["hi"] is not None else f"desde {r['lo']} {unit}")
             lvl = "ok" if r["in"] >= 70 else "warn"
             extra = (f"; {r['above']} % por encima" if r["above"] >= 15 else "") + (f"; {r['below']} % por debajo" if r["below"] >= 15 else "")
-            x["items"].append((lvl, f"{r['in']} % del tiempo con la {what} en el rango del entreno ({rng}){extra}."))
+            x["items"].append((lvl, f"{r['in']} % del tiempo con {what} en el rango del entreno ({rng}){extra}."))
         dc = x.get("decoupling")
-        if dc is not None:
+        # En una sesión de calidad el ritmo cambia a propósito: el desacople no dice nada
+        if dc is not None and x["done"] != "calidad":
             if dc < 5:
                 x["items"].append(("ok", f"Desacople aeróbico del {_es(dc, 1)} %: el pulso aguantó estable hasta el final."))
             elif dc < 8:
@@ -605,6 +826,7 @@ def analyze_day(day, acts, streams, plan, ctx):
            "no_hr": any(x.get("no_hr") for x in out_acts),
            "load": round(load) if load else None, "planned": planned,
            "planned_title": (plan or {}).get("title"), "done": done, "acts": out_acts}
+    res["purpose"] = purpose(acts, streams, ctx, planned)
     if goal and goal.get("week_load") and load:
         res["goal_pct"] = round(load / goal["week_load"] * 100)
     return res

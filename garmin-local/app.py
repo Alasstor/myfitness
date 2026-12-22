@@ -2064,13 +2064,19 @@ def sessions_data():
     tw = (f.get("plan") or {}).get("ftp") and test_watts((f.get("plan") or {}).get("ftp"))
     tst = stats.tests(acts, streams, tw) if tw else []
     rows = f.get("rows") or []
-    ramp = get_settings().get("subida_forma", 3)
+    st = get_settings()
+    ramp = st.get("subida_forma", 3)
+    # Umbral de pulso: el último que midió Garmin; si no hay, el inicio de tu zona 5 o el 90 % de la FC máxima
+    every.sort(key=lambda a: a.get("startTimeLocal") or "")
+    lthr = (next((a["lactateThresholdBpm"] for a in reversed(every) if a.get("lactateThresholdBpm")), None)
+            or (st.get("zones") or {}).get("z5")
+            or round(0.9 * (st.get("fc_max") or forma.estimate_hrmax([a.get("maxHR") for a in every])[0] or 0)) or None)
     out = {}
     for d in sorted(by_day, reverse=True):
         try:
             goal = forma.weekly_goal(rows, date.fromisoformat(d), ramp) if ramp else None
             ctx = {"all_acts": acts, "loads": loads, "goal": goal, "feelings": feelings,
-                   "prior_best": prior, "test_watts": tw, "tests": tst}
+                   "prior_best": prior, "test_watts": tw, "tests": tst, "every": every, "lthr": lthr}
             out[d] = sesion.analyze_day(d, by_day[d], streams, plans.get(d), ctx)
         except Exception as ex:
             log("ERROR", f"Análisis de sesiones: error al analizar el {d}", exc=True)
@@ -2091,6 +2097,7 @@ def sessions_list():
     days = []
     for x in d["days"].values():
         item = {k: x.get(k) for k in ("day", "verdict", "level", "body", "minutes", "load", "planned", "done")}
+        item["purpose"] = (x.get("purpose") or {}).get("title")
         item["acts"] = [{"type": a["type"], "minutes": a["minutes"]} for a in x.get("acts", [])]
         days.append(item)
     return {"days": days, "pending": d["pending"]}
