@@ -31,9 +31,12 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import alimentos
+import figura
 import fitvo2
 import forma
 import intervals
+import peso
 import sesion
 import stats
 
@@ -309,6 +312,11 @@ def _prepare(con):
     # Cómo te sentiste en cada actividad: esfuerzo percibido (1–10), molestias y una nota
     con.execute("""CREATE TABLE IF NOT EXISTS feelings(
         id INTEGER PRIMARY KEY, day TEXT, rpe INTEGER, pain INTEGER, note TEXT, updated REAL)""")
+    # Pestaña Peso: pesajes a mano (además de los de Garmin), comidas y tus platos guardados
+    con.execute("""CREATE TABLE IF NOT EXISTS weights(day TEXT PRIMARY KEY, kg REAL, waist REAL, updated REAL)""")
+    con.execute("""CREATE TABLE IF NOT EXISTS meals(
+        id TEXT PRIMARY KEY, day TEXT, slot TEXT, text TEXT, kcal REAL, prot REAL, json TEXT, updated REAL)""")
+    con.execute("""CREATE TABLE IF NOT EXISTS foods(name TEXT PRIMARY KEY, kcal REAL, prot REAL, updated REAL)""")
 
 
 # ---------------------------------------------------------------- utilidades
@@ -951,7 +959,7 @@ def import_backup(raw):
             raise ApiError("config.json no es válido.", 400)
         cfg = load_config()
         cfg.update({k: v for k, v in new.items() if k in ("api_key", "intervals_key", "fc_max", "fc_reposo", "sexo", "ftp",
-                                                  "peso", "subida_forma", "prueba_w", "zones")})
+                                                  "peso", "subida_forma", "prueba_w", "zones", "peso_plan")})
         save_config(cfg)
         G.reset()
         done.append("tu clave y tus ajustes" if new.get("api_key") else "tus ajustes")
@@ -1192,6 +1200,203 @@ def save_settings(body):
         cfg["sexo"] = body["sexo"]
     save_config(cfg)
     _FIT_CACHE["key"] = None
+
+
+# ---------------------------------------------------------------- pestaña Peso
+
+SLOTS = ("desayuno", "media mañana", "comida", "merienda", "cena", "picoteo")
+
+
+def _num_in(v, lo, hi, label):
+    try:
+        v = float(str(v).replace(",", "."))
+    except (TypeError, ValueError):
+        raise ApiError(f"{label}: escribe un número.", 400)
+    if not lo <= v <= hi:
+        raise ApiError(f"{label}: tiene que estar entre {lo} y {hi}.", 400)
+    return v
+
+
+def _past_day(v):
+    v = str(v or date.today().isoformat())[:10]
+    try:
+        d = date.fromisoformat(v)
+    except ValueError:
+        raise ApiError("La fecha no es válida.", 400)
+    if d > date.today():
+        raise ApiError("Esa fecha aún no ha llegado.", 400)
+    return v
+
+
+def garmin_weights(con):
+    """Pesajes de Garmin (kg) por día y tu altura, que sale del IMC que manda con ellos."""
+    out, height = {}, None
+
+    def walk(o):
+        nonlocal height
+        if isinstance(o, dict):
+            w, d = o.get("weight"), o.get("calendarDate")
+            if isinstance(w, (int, float)) and w > 0 and isinstance(d, str) and DATE_RE.match(d):
+                kg = w / 1000 if w > 1000 else w
+                out[d[:10]] = round(kg, 2)
+                if isinstance(o.get("bmi"), (int, float)) and o["bmi"] > 10:
+                    height = round((kg / o["bmi"]) ** 0.5, 2)
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+
+    for (js,) in con.execute("SELECT json FROM daily WHERE dataset='weight' ORDER BY day"):
+        walk(json.loads(js))
+    return out, height
+
+
+def weight_data():
+    """Datos de la pestaña Peso: presupuesto, comidas de la semana, pesajes y platos guardados."""
+    today = date.today()
+    con = db()
+    gw, height = garmin_weights(con)
+    pes = {d: {"day": d, "kg": kg, "waist": None, "src": "garmin"} for d, kg in gw.items()}
+    for d, kg, waist in con.execute("SELECT day, kg, waist FROM weights ORDER BY day"):
+        if kg is not None:
+            pes[d] = {"day": d, "kg": kg, "waist": waist, "src": "mano"}
+        elif d in pes:
+            pes[d]["waist"] = waist
+        else:
+            pes[d] = {"day": d, "kg": None, "waist": waist, "src": "mano"}
+    pes = [pes[d] for d in sorted(pes)]
+    since = (today - timedelta(days=90)).isoformat()
+    spend = {}
+    for d, js in con.execute("SELECT day, json FROM daily WHERE dataset='summary' AND day>=?", (since,)):
+        c = json.loads(js)
+        c = c.get("calories") if isinstance(c.get("calories"), dict) else {"burnedResting": c.get("bmrKilocalories"),
+                                                                            "burnedActive": c.get("activeKilocalories")}
+        spend[d] = (c.get("burnedResting") or 0, c.get("burnedActive") or 0)
+    meals = {d: {"kcal": k or 0, "prot": p or 0}
+             for d, k, p in con.execute("SELECT day, sum(kcal), sum(prot) FROM meals WHERE day>=? GROUP BY day", (since,))}
+    monday = today - timedelta(days=today.weekday())
+    ini = (monday - timedelta(days=7)).isoformat()
+    log_ = [{"id": i, "day": d, "slot": s, "text": t, "kcal": round(k or 0), "prot": round(p or 0), "items": json.loads(j or "[]")}
+            for i, d, s, t, k, p, j in con.execute(
+                "SELECT id, day, slot, text, kcal, prot, json FROM meals WHERE day>=? ORDER BY day, updated", (ini,))]
+    often = [{"text": t, "kcal": round(k), "n": n} for t, k, n in con.execute(
+        """SELECT text, avg(kcal), count(*) n FROM meals WHERE day>=? AND text NOT LIKE 'Capricho%'
+           GROUP BY lower(text) ORDER BY n DESC, max(updated) DESC LIMIT 10""", (since,))]
+    foods = [{"name": n, "kcal": k, "prot": p} for n, k, p in con.execute("SELECT name, kcal, prot FROM foods ORDER BY name")]
+    con.close()
+    cuerpo = None
+    try:
+        pl = (fitness_data() or {}).get("plan")
+        if pl and pl["day"] == today.isoformat() and pl["kind"] in ("descanso", "recuperacion"):
+            cuerpo = pl["kind"]
+    except Exception:
+        log("AVISO", "Peso: no se pudo leer el estado de recuperación", exc=True)
+    cfg = load_config().get("peso_plan") or {}
+    p = peso.plan(today.isoformat(), spend, meals, [(x["day"], x["kg"]) for x in pes if x["kg"]], cfg, cuerpo)
+    return {"plan": p, "pesajes": pes, "altura": height, "comidas": log_, "frecuentes": often, "platos": foods, "slots": SLOTS,
+            "figura": {"pesos": figura.PESOS, "cintura": figura.CINTURA, "puntos": figura.N_PUNTOS, "triangulos": figura.N_TRIANGULOS}}
+
+
+def own_foods():
+    con = db()
+    out = [{"name": n, "kcal": k, "prot": p} for n, k, p in con.execute("SELECT name, kcal, prot FROM foods")]
+    con.close()
+    return out
+
+
+def estimate_meal(body):
+    text = str(body.get("text") or "").strip()[:500]
+    return alimentos.estimar(text, own_foods())
+
+
+@db_retry
+def save_meal(body):
+    """Guarda una comida. El identificador lo pone la página, así repetir el guardado no la duplica."""
+    mid = str(body.get("id") or "")
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,40}", mid):
+        raise ApiError("Falta el identificador de la comida.", 400)
+    day = _past_day(body.get("day"))
+    text = str(body.get("text") or "").strip()[:500]
+    if not text:
+        raise ApiError("Escribe qué has comido.", 400)
+    slot = body.get("slot") if body.get("slot") in SLOTS else "comida"
+    est = alimentos.estimar(text, own_foods())
+    kcal = est["kcal"] if body.get("kcal") in (None, "") else _num_in(body["kcal"], 0, 8000, "Calorías")
+    if not est["items"] and body.get("kcal") in (None, ""):
+        raise ApiError("No reconozco ningún alimento: añade las calorías a mano, por ejemplo «menú 900 kcal».", 400)
+    con = db()
+    with con:
+        con.execute("INSERT OR REPLACE INTO meals(id, day, slot, text, kcal, prot, json, updated) VALUES (?,?,?,?,?,?,?,?)",
+                    (mid, day, slot, text, kcal, est["prot"], json.dumps(est["items"], ensure_ascii=False), time.time()))
+    con.close()
+    log("INFO", f"Comida guardada: {day}, {slot}, {round(kcal)} kcal"
+                + (f". Sin reconocer: {', '.join(est['unknown'])}" if est["unknown"] else ""))
+    return weight_data()
+
+
+@db_retry
+def delete_meal(body):
+    con = db()
+    with con:
+        n = con.execute("DELETE FROM meals WHERE id=?", (str(body.get("id") or ""),)).rowcount
+    con.close()
+    log("INFO", f"Comida borrada ({n})")
+    return weight_data()
+
+
+@db_retry
+def save_weight(body):
+    day = _past_day(body.get("day"))
+    kg = None if body.get("kg") in (None, "") else _num_in(body["kg"], 35, 250, "Peso")
+    waist = None if body.get("waist") in (None, "") else _num_in(body["waist"], 50, 180, "Cintura")
+    con = db()
+    with con:
+        if kg is None and waist is None:
+            con.execute("DELETE FROM weights WHERE day=?", (day,))
+        else:       # lo que no se escribe se deja como estaba
+            con.execute("""INSERT INTO weights(day, kg, waist, updated) VALUES (?,?,?,?) ON CONFLICT(day) DO UPDATE SET
+                        kg=coalesce(excluded.kg, kg), waist=coalesce(excluded.waist, waist), updated=excluded.updated""",
+                        (day, kg, waist, time.time()))
+    con.close()
+    log("INFO", f"Pesaje {'borrado' if kg is None and waist is None else 'guardado'}: {day}")
+    return weight_data()
+
+
+@db_retry
+def save_food(body):
+    """Tus platos: lo que la tabla no conoce, con las calorías de una ración."""
+    name = re.sub(r"\s+", " ", str(body.get("name") or "")).strip()[:80]
+    if len(name) < 2:
+        raise ApiError("Escribe el nombre del plato.", 400)
+    con = db()
+    with con:
+        if body.get("delete"):
+            con.execute("DELETE FROM foods WHERE name=?", (name,))
+        else:
+            kcal = _num_in(body.get("kcal"), 0, 5000, "Calorías")
+            prot = 0 if body.get("prot") in (None, "") else _num_in(body["prot"], 0, 400, "Proteína")
+            con.execute("INSERT OR REPLACE INTO foods(name, kcal, prot, updated) VALUES (?,?,?,?)", (name.lower(), kcal, prot, time.time()))
+    con.close()
+    log("INFO", f"Plato {'borrado' if body.get('delete') else 'guardado'}: {name}")
+    return weight_data()
+
+
+def save_weight_plan(body):
+    cfg = load_config()
+    pp = dict(cfg.get("peso_plan") or {})
+    for k, lo, hi, label in (("meta", 45, 200, "Meta"), ("ritmo", 0.1, 0.7, "Ritmo"), ("reparto", 60, 100, "Reparto")):
+        if body.get(k) not in (None, ""):
+            pp[k] = _num_in(body[k], lo, hi, label)
+    if body.get("inicio"):
+        try:
+            pp["inicio"] = date.fromisoformat(str(body["inicio"])[:10]).isoformat()
+        except ValueError:
+            raise ApiError("La fecha de inicio no es válida.", 400)
+    cfg["peso_plan"] = pp
+    save_config(cfg)
+    log("INFO", f"Plan de peso guardado: {json.dumps(pp)}")
+    return weight_data()
 
 
 # ---------------------------------------------------------------- enviar el entreno al Edge (Intervals.icu)
@@ -2007,6 +2212,16 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(sessions_list())
         elif u.path == "/api/stats":
             self.send_json(stats_data())
+        elif u.path == "/api/weight":
+            self.send_json(weight_data())
+        elif u.path == "/api/figure":
+            data = figura.datos()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
         elif u.path == "/api/week":
             self.send_json(week_data(q.get("day", "")))
         elif u.path == "/api/evolution":
@@ -2099,6 +2314,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True, "changed": apply_update()})
             elif u.path == "/api/feeling":
                 self.send_json(save_feeling(body))
+            elif u.path == "/api/food/estimate":
+                self.send_json(estimate_meal(body))
+            elif u.path == "/api/meal":
+                self.send_json(save_meal(body))
+            elif u.path == "/api/meal/delete":
+                self.send_json(delete_meal(body))
+            elif u.path == "/api/food":
+                self.send_json(save_food(body))
+            elif u.path == "/api/weight":
+                self.send_json(save_weight(body))
+            elif u.path == "/api/weight/plan":
+                self.send_json(save_weight_plan(body))
             elif u.path == "/api/intervals/key":
                 name = save_intervals_key(body.get("key"))
                 self.send_json({"ok": True, "name": name, "settings": get_settings()})

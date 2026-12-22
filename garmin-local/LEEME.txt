@@ -37,6 +37,18 @@ QUÉ TIENE
 - "Ver los datos tal como los envía Garmin", para revisar cualquier día.
 - En Ajustes, "Probar un endpoint" para consultar cualquier otra ruta de la API.
 
+PESO Y COMIDAS (pestaña Peso)
+- Figura 3D a tu peso junto a otra en tu meta. Gírala arrastrando; mueve la barra para ver otros
+  pesos. Es un cuerpo tipo de tu altura, no una copia del tuyo.
+- De lunes a jueves, un tope de calorías por día. Viernes, sábado y domingo comparten una bolsa.
+  Sale de lo que gastas según Garmin menos el recorte para tu ritmo (0,4 kg por semana).
+- Escribe lo que comes como lo dirías ("2 huevos fritos y 50 g de pan"). Las calorías salen de una
+  tabla dentro de la aplicación (alimentos.py), sin internet ni claves. Si no conoce un plato, te
+  pregunta las calorías y lo recuerda. También vale ponerlas: "menú del día 900 kcal".
+- El peso llega de Garmin, o apúntalo a mano. Las comidas se apuntan en el PC, no en el móvil.
+- Desde la cuarta semana corrige el gasto comparando lo que comes con lo que baja tu peso.
+- Son estimaciones, no un plan médico.
+
 ENVIAR EL ENTRENO AL EDGE
 La clave de Garmin es de solo lectura, así que los entrenos van por Intervals.icu (gratis):
 1. En intervals.icu: Settings → Connections → conecta Garmin y marca "Upload planned workouts".

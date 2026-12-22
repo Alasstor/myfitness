@@ -80,8 +80,9 @@ body:not([data-view=hoy]) [data-pane=hoy],
 body:not([data-view=tendencias]) [data-pane=tendencias],
 body:not([data-view=datos]) [data-pane=datos],
 body:not([data-view=actividades]) [data-pane=actividades],
+body:not([data-view=peso]) [data-pane=peso],
 body:not([data-view=sesiones]) [data-pane=sesiones]{display:none!important}
-body[data-view=hoy] .rangebar,body[data-view=sesiones] .rangebar{display:none}
+body[data-view=hoy] .rangebar,body[data-view=peso] .rangebar,body[data-view=sesiones] .rangebar{display:none}
 
 /* ---------- piezas comunes */
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px}
@@ -370,6 +371,78 @@ td .t{font-size:13px;color:var(--muted)}
 .bike-check td.ok{color:var(--ok)}.bike-check td.warn{color:var(--warn)}.bike-check td.bad{color:var(--bad)}
 tbody tr:hover td{background:var(--surface-2)}
 
+/* ---------- PESO */
+.pes{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px;align-items:start}
+.pes > .wide{grid-column:1/-1}
+.pes-col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.pes-big{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;font-size:64px;line-height:.95;font-weight:700;font-stretch:62%;font-variant-numeric:tabular-nums;margin:6px 0 4px}
+.pes-big small{font-size:16px;font-weight:600;font-stretch:88%;color:var(--muted)}
+.pes-big.warn{color:var(--warn)}.pes-big.bad{color:var(--bad)}
+.fig{position:relative;margin:8px -8px 0;background:radial-gradient(ellipse 15% 2.6% at 25% 95.6%,rgba(0,0,0,.26),transparent),radial-gradient(ellipse 15% 2.6% at 75% 95.6%,rgba(0,0,0,.26),transparent)}
+.fig canvas{display:block;width:100%;height:440px;cursor:grab;touch-action:pan-y}
+.fig canvas:active{cursor:grabbing}
+.fig-cap{display:grid;grid-template-columns:1fr 1fr;text-align:center;font-size:14px;color:var(--muted)}
+.fig-cap b{display:block;font-size:22px;font-stretch:75%;color:var(--ink);font-variant-numeric:tabular-nums}
+.pes input[type=range]{width:100%;accent-color:var(--accent);margin:10px 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:5px 12px;cursor:pointer;font-size:14px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips button:hover{border-color:var(--ink)}
+.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.chips small{font-weight:400;color:var(--muted)}
+.chips button[aria-pressed=true] small{color:inherit}
+.eat-bar{position:relative;height:14px;border-radius:7px;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;margin:12px 0 8px}
+.eat-bar i{position:absolute;inset:0 auto 0 0;background:var(--accent)}
+.eat-bar i.warn{background:var(--warn)}.eat-bar i.bad{background:var(--bad)}
+.eat-bar i.mas{background:var(--accent);opacity:.4}.eat-bar i.mas.warn{background:var(--warn)}.eat-bar i.mas.bad{background:var(--bad)}
+.eat-form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-top:12px}
+.eat-form #eatText{grid-column:1/-1;font-size:17px;padding:11px 12px;width:100%}
+.eat-form select,.eat-form input[type=date]{width:100%}
+.eat-est{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--surface-2);font-size:15px}
+.eat-est .tot{display:flex;gap:4px 12px;align-items:baseline;flex-wrap:wrap}
+.eat-est .tot b{font-size:30px;line-height:1.1;font-stretch:62%;font-variant-numeric:tabular-nums}
+.eat-est ul{list-style:none;margin:8px 0 0;padding:0}
+.eat-est li{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:5px 0;font-variant-numeric:tabular-nums}
+.eat-est li span{color:var(--muted)}
+.eat-est p{margin:8px 0 0}
+.eat-est .unk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.eat-est .unk input{width:90px;flex:none}
+.ok-t{color:var(--ok)}.warn-t{color:var(--warn)}.bad-t{color:var(--bad)}
+.eat-list{display:flex;flex-direction:column;margin-top:10px}
+.eat-row{display:grid;grid-template-columns:96px minmax(0,1fr) auto auto;gap:4px 12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.eat-row .s{font-size:13px;color:var(--muted)}
+.eat-row .k{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.eat-row .x{white-space:nowrap}
+.eat-row .btn.link{padding:0 4px;font-size:14px}
+.pw{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,3.4fr);gap:10px;margin-top:14px;align-items:end}
+.pw-d{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pw-t{position:relative;height:150px;border-radius:8px;background:var(--surface-2);overflow:hidden;display:flex;align-items:flex-end}
+.pw-t i{display:block;width:100%;background:var(--accent)}
+.pw-t i.bad{background:var(--bad)}.pw-t i.sin{background:none}
+.pw-t u{position:absolute;left:0;right:0;height:2px;background:var(--ink)}
+.pw-t em{position:absolute;inset:auto 0 8px;text-align:center;font-style:normal;font-size:12px;color:var(--muted)}
+.pw-t.v{gap:2px}.pw-t.v i:nth-child(2){opacity:.78}.pw-t.v i:nth-child(3){opacity:.58}
+.pw-h{align-items:stretch!important}
+.pw-h i{height:100%;border-right:2px solid var(--surface)}
+.pw-d b{font-size:20px;font-stretch:66%;font-variant-numeric:tabular-nums;line-height:1.1}
+.pw-d span{font-size:13px;color:var(--muted);line-height:1.3}
+.pw-d.today .n{color:var(--accent);font-weight:700}
+.pes-plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px 24px;margin-top:14px;align-items:start}
+.pes-plan input[type=text],.pes-plan input[type=date]{width:100%;margin-top:6px}
+.pes-plan .seg{margin-top:6px}
+.pes-svg{display:block;width:100%;height:240px;margin-top:10px}
+.pes-svg text{font-size:12px;fill:var(--muted)}
+.pes-glance{display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px;flex-wrap:wrap;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit;margin-bottom:22px;padding:14px 20px}
+.pes-glance:hover{border-color:var(--ink)}
+.pes-glance b{font-variant-numeric:tabular-nums}
+@media (min-width:1001px){.pes-col:first-child{align-self:stretch}.pes-col:first-child > .card{position:sticky;top:80px}}
+@media (max-width:1000px){.pes{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){
+  .fig canvas{height:360px}.pes-big{font-size:52px}
+  .eat-row{grid-template-columns:minmax(0,1fr) auto}.eat-row .s{grid-column:1/-1}
+  .eat-form{grid-template-columns:1fr 1fr}.eat-form .btn{grid-column:1/-1}
+  .pw{gap:6px}.pw-t{height:110px}.pw-d b{font-size:16px}
+}
+
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:22px;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px)}
 dialog::backdrop{background:rgba(0,0,0,.4)}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:15px;max-width:calc(100vw - 32px);z-index:30}
@@ -385,8 +458,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
   .top-inner{padding:8px 16px;gap:10px}
   .brand h1{font-size:20px}
   .pill{font-size:0;gap:0}
-  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(5,1fr);gap:0;background:var(--surface);border-top:1px solid var(--line);padding:0 0 env(safe-area-inset-bottom)}
-  .tabs button{flex-direction:column;gap:3px;padding:9px 0 8px;border-radius:0;font-size:12px;font-weight:600;font-stretch:88%;position:relative}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(6,1fr);gap:0;background:var(--surface);border-top:1px solid var(--line);padding:0 0 env(safe-area-inset-bottom)}
+  .tabs button{flex-direction:column;gap:3px;padding:9px 0 8px;border-radius:0;font-size:11.5px;font-weight:600;font-stretch:75%;position:relative;min-width:0}
   .tabs button svg{width:23px;height:23px}
   .tabs button[aria-current=page]{background:none;box-shadow:none;color:var(--accent)}
   .tabs button[aria-current=page]::before{content:"";position:absolute;top:-1px;left:30%;right:30%;height:3px;border-radius:0 0 3px 3px;background:var(--accent)}
@@ -439,6 +512,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     <div class="brand"><h1>Garmin Local</h1><span id="keyPill" class="pill">Comprobando…</span></div>
     <nav class="tabs" id="tabs" aria-label="Secciones">
       <button type="button" data-view="hoy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg>Hoy</button>
+      <button type="button" data-view="peso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M7.5 10.5a6 6 0 0 1 9 0M12 12.5l1.8-3"/></svg>Peso</button>
       <button type="button" data-view="tendencias"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8 3 3"/><path d="M3 21h18"/></svg>Tendencias</button>
       <button type="button" data-view="datos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>Datos</button>
       <button type="button" data-view="sesiones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l2 2 4-4"/><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4"/></svg>Sesiones</button>
@@ -555,6 +629,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
           <p class="week-goal" id="weekGoal"></p>
         </section>
 
+        <button type="button" class="card pes-glance" id="pesGlance" data-pane="hoy" hidden></button>
         <div class="today" data-pane="hoy">
           <section class="plan" id="plan">
             <div class="plan-head">
@@ -786,6 +861,80 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
         </div>
       </div>
 
+      <!-- PESO -->
+      <div class="pes" id="pes" data-pane="peso">
+        <div class="pes-col">
+          <section class="card">
+            <h2>Tu cuerpo</h2>
+            <p class="sub" id="figSub"></p>
+            <div class="fig"><canvas id="figCanvas" tabindex="0" role="img" aria-label="Figura 3D"></canvas></div>
+            <div class="fig-cap"><div><b id="figA">–</b><span id="figAl">Hoy</span></div><div><b id="figB">–</b><span>Meta</span></div></div>
+            <input type="range" id="figRange" min="66" max="104" step="0.1" aria-label="Peso de la figura">
+            <div class="chips" id="figChips"></div>
+            <div class="chips" id="figViews"><button type="button" data-a="0">Frente</button><button type="button" data-a="90">Perfil</button><button type="button" data-a="180">Espalda</button></div>
+            <p class="note" style="margin:10px 0 0">Arrastra la figura para girarla. Es un cuerpo tipo de tu altura con el volumen de cada peso, no una copia del tuyo. Si apuntas la cintura, la tripa se ajusta a tu medida.</p>
+          </section>
+        </div>
+        <div class="pes-col">
+          <section class="card" id="eatCard">
+            <h2 id="eatTitle">Hoy</h2>
+            <div class="pes-big" id="eatBig" aria-live="polite"></div>
+            <div class="eat-bar" id="eatBar"></div>
+            <p class="sub" id="eatSub"></p>
+            <ul class="reasons" id="eatAlerts"></ul>
+          </section>
+          <section class="card" id="eatLog">
+            <h2>¿Qué has comido?</h2>
+            <p class="sub">Escríbelo como lo dirías. Si sabes los gramos o las calorías, ponlos.</p>
+            <div class="eat-form">
+              <input type="text" id="eatText" maxlength="500" autocomplete="off" placeholder="Ej.: 2 huevos fritos, 50 g de pan y una manzana" aria-label="Qué has comido">
+              <select id="eatSlot" aria-label="Comida del día"></select>
+              <input type="date" id="eatDay" aria-label="Día">
+              <button class="btn primary" id="eatAdd">Añadir</button>
+            </div>
+            <div class="eat-est" id="eatEst" hidden aria-live="polite"></div>
+            <div class="chips" id="eatTreats"><button type="button" data-t="Capricho pequeño 250 kcal">Capricho pequeño <small>250</small></button><button type="button" data-t="Capricho mediano 500 kcal">Mediano <small>500</small></button><button type="button" data-t="Capricho grande 900 kcal">Grande <small>900</small></button></div>
+            <div id="eatOften" hidden><div class="label" style="margin-top:14px">Lo que más repites</div><div class="chips"></div></div>
+            <div class="eat-list" id="eatList"></div>
+          </section>
+          <section class="card">
+            <h2>Apuntar peso</h2>
+            <p class="sub">Mejor recién levantado y siempre igual. Si te pesas en Garmin, llega solo.</p>
+            <div class="row" style="margin-top:12px">
+              <label class="note" for="pesKg">Peso (kg)</label><input type="text" inputmode="decimal" id="pesKg" style="width:80px;flex:none">
+              <label class="note" for="pesCm">Cintura (cm)</label><input type="text" inputmode="decimal" id="pesCm" style="width:100px;flex:none" placeholder="opcional">
+              <input type="date" id="pesDay" aria-label="Día del pesaje"><button class="btn primary" id="pesSave">Guardar</button>
+            </div>
+            <div class="eat-list" id="pesList"></div>
+          </section>
+          <section class="card" id="eatPhone" hidden><h2>Comidas</h2><p class="sub">Las comidas se apuntan en el PC. En el móvil ves la figura, el peso y tu plan.</p></section>
+        </div>
+        <section class="card wide"><h2>Tu semana</h2><p class="sub" id="pwSub"></p><div class="pw" id="pw"></div></section>
+        <section class="card wide">
+          <div class="chart-head"><div><h2>Evolución del peso</h2><p class="sub" id="pesTrend"></p></div>
+            <div class="seg" id="pesSeg"><button data-p="plan">Este plan</button><button data-p="todo">Todo</button></div></div>
+          <svg class="pes-svg" id="pesSvg" role="img" aria-label="Evolución del peso"></svg>
+        </section>
+        <section class="card wide">
+          <h2>Tu plan</h2><p class="sub" id="planTxt"></p>
+          <div class="pes-plan">
+            <div><label class="label" for="ppMeta">Meta (kg)</label><input type="text" inputmode="decimal" id="ppMeta"></div>
+            <div><label class="label" for="ppIni">Empiezo el</label><input type="date" id="ppIni"></div>
+            <div><span class="label">Ritmo (kg por semana)</span><br><span class="seg" id="ppRit"><button data-v="0.3">0,3</button><button data-v="0.4">0,4</button><button data-v="0.5">0,5</button></span></div>
+            <div><label class="label" for="ppRep">Reparto del recorte</label><input type="range" id="ppRep" min="60" max="100" step="5"><p class="note" id="ppRepTxt" style="margin:0"></p></div>
+          </div>
+          <details class="how" style="margin-top:16px"><summary>Cómo se calcula</summary><dl>
+            <dt>Lo que gastas</dt><dd>La media de cada día de la semana en tus últimas 8 semanas, con las calorías totales de Garmin. En el rodillo Garmin ya usa tu potencia, que es más fiable que el pulso.</dd>
+            <dt>Lo que puedes comer</dt><dd>El gasto de la semana menos el recorte: <code>ritmo × 7.700 kcal</code>. De lunes a jueves, un tope igual cada día. Viernes, sábado y domingo comparten una bolsa.</dd>
+            <dt>Si te pasas</dt><dd>De lunes a jueves, lo que te pases sale de la bolsa del finde. Lo que comas de menos solo suma hasta 150 kcal por día: pasar hambre entre semana no compensa. La bolsa nunca baja de un mínimo.</dd>
+            <dt>Si entrenas más o menos</dt><dd>Al cerrar cada día se compara tu gasto con el normal de ese día y se ajusta el tope (diferencias de más de 100 kcal, hasta 700).</dd>
+            <dt>Días sin apuntar</dt><dd>Si falta más de la mitad de lo que tocaba, el día se cuenta como cumplido y sale como «sin apuntar».</dd>
+            <dt>Corrección con tus resultados</dt><dd id="calTxt"></dd>
+            <dt>Calorías de las comidas</dt><dd>Una tabla de alimentos y platos dentro de la aplicación, con raciones normales. No usa internet ni ninguna clave. El margen es de un 10-15 % si pones gramos y de un 25-35 % si no.</dd>
+          </dl></details>
+        </section>
+      </div>
+
       <!-- DATOS -->
       <h2 class="pane-title" data-pane="datos">Datos diarios</h2>
       <div class="tiles" id="tiles" data-pane="datos"></div>
@@ -976,6 +1125,7 @@ async function loadData(){
     loadEvo();
     loadStats();
     loadVo2();
+    loadPeso();
     renderTiles(); buildSelect(); renderActs(acts);
     if (!S.sel || !validSel(S.sel)) S.sel = ov.presets.length ? 'p:' + ov.presets[0].id : (ov.fields[0] ? 'f:' + ov.fields[0] : null);
     $('#fieldSelect').value = S.sel || '';
@@ -2202,8 +2352,307 @@ $('#btnRaw').onclick = async () => {
 };
 new ResizeObserver(() => { drawChart(); drawFitnessCharts(); drawEvo(); drawStats(); }).observe($('#chartWrap'));
 
+// ---------- PESO: figura 3D, presupuesto de calorías y registro de comidas
+const P = {d:null, view:'plan', est:null, edit:null, kg:null, seq:0};
+const kc = v => nf(Math.round(v)).replace(/^(-?\d)(\d{3})$/, '$1.$2');
+const kg1 = v => nf(v, 1);
+const uid = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+const DOW = ['L','M','X','J','V','S','D'];
+
+async function loadPeso(){
+  try { P.d = await api('/api/weight'); renderPeso(); }
+  catch(e){ if (document.body.dataset.view === 'peso') toast(e.message, true); }
+}
+async function pesoPost(path, body, msg){
+  try { P.d = await api(path, {method:'POST', body}); renderPeso(); if (msg) toast(msg); return true; }
+  catch(e){ toast(e.message, true); return false; }
+}
+function renderPeso(){
+  const d = P.d, p = d.plan, phone = S.status.platform === 'android', c = p.cfg;
+  const day = $('#eatDay'), pd = $('#pesDay');
+  day.max = pd.max = S.status.today;
+  if (!day.value || P.today !== S.status.today) day.value = S.status.today;
+  if (!pd.value || P.today !== S.status.today) pd.value = S.status.today;
+  P.today = S.status.today;
+  $('#eatLog').hidden = $('#eatCard').hidden = phone; $('#eatPhone').hidden = !phone;
+  if (!$('#eatSlot').options.length){
+    $('#eatSlot').innerHTML = d.slots.map(s => `<option value="${s}">${s[0].toUpperCase() + s.slice(1)}</option>`).join('');
+    const h = new Date().getHours(); $('#eatSlot').value = h < 11 ? 'desayuno' : h < 13 ? 'media mañana' : h < 17 ? 'comida' : h < 20 ? 'merienda' : 'cena';
+  }
+  // --- cuánto queda
+  const h = p.hoy, b = p.bolsa, big = $('#eatBig');
+  if (!h){
+    big.textContent = '–'; $('#eatSub').textContent = p.falta || ''; $('#eatBar').hidden = true; $('#eatAlerts').innerHTML = '';
+  } else {
+    const fin = h.modo === 'finde', tot = fin ? b.total : h.tope, com = fin ? b.comido : h.comido;
+    $('#eatTitle').textContent = fin ? 'Tu finde' : 'Hoy';
+    big.className = 'pes-big ' + (h.nivel === 'ok' ? '' : h.nivel);
+    big.innerHTML = h.queda >= 0 ? `${kc(h.queda)} <small>kcal te quedan ${fin ? 'para el finde' : 'hoy'}</small>` : `${kc(-h.queda)} <small>kcal de más ${fin ? 'este finde' : 'hoy'}</small>`;
+    $('#eatBar').hidden = false;
+    eatBar(0);
+    $('#eatSub').innerHTML = fin
+      ? `Llevas ${kc(com)} de ${kc(tot)} kcal entre viernes y domingo; hoy, ${kc(h.comido)}. ${h.queda > 0 && b.dias > 1 ? `Reparte: unas ${kc(h.tope)} al día.` : ''}`
+      : `Llevas ${kc(com)} de ${kc(tot)} kcal. Para el finde tienes <b>${kc(b.total)} kcal</b>, unas ${kc(b.por_dia)} al día.`;
+    if (p.prot && h.comido) $('#eatSub').innerHTML += ` Proteína: ${h.prot} g (ideal, ${p.prot.min}-${p.prot.max}).`;
+    const al = [...p.avisos];
+    if (!p.empezado) al.unshift({level:'', text:`Empiezas el ${fdate(c.inicio)}. Hasta entonces puedes probar: nada de esta semana cuenta para el plan.`});
+    if (p.mantener) al.unshift({level:'ok', text:`Estás en tu meta de ${kg1(c.meta)} kg. Ahora toca mantener: puedes comer lo mismo que gastas. Si quieres seguir bajando, cambia la meta.`});
+    $('#eatAlerts').innerHTML = al.map(a => `<li class="${a.level}">${esc(a.text)}</li>`).join('');
+  }
+  // --- aviso corto en Hoy
+  const g = $('#pesGlance'), usa = p.empezado || d.comidas.length;
+  g.hidden = phone || !h || !usa;
+  if (!g.hidden){
+    const fin = h.modo === 'finde', cl = h.nivel === 'ok' ? 'ok-t' : h.nivel + '-t';
+    g.innerHTML = `<span><b>Comida</b> · ${fin ? `finde: ${kc(b.comido)} de ${kc(b.total)}` : `${kc(h.comido)} de ${kc(h.tope)}`} kcal</span>
+      <b class="${cl}">${h.queda >= 0 ? `Te quedan ${kc(h.queda)}${fin ? ' para el finde' : ' hoy'}` : `Te has pasado en ${kc(-h.queda)}`}</b>`;
+  }
+  // --- comidas del día elegido, frecuentes, pesajes
+  renderMeals();
+  $('#eatOften').hidden = !d.frecuentes.length;
+  $('#eatOften .chips').innerHTML = d.frecuentes.map(f => `<button type="button" data-t="${esc(f.text)}" title="${esc(f.text)}">${esc(f.text)} <small>${kc(f.kcal)}</small></button>`).join('');
+  $('#pesList').innerHTML = d.pesajes.slice(-4).reverse().map(w => `<div class="eat-row"><span class="s">${fdate(w.day)}</span><span>${w.src === 'mano' ? 'A mano' : 'Garmin'}${w.waist ? `, cintura ${nf(w.waist, w.waist % 1 ? 1 : 0)} cm` : ''}</span><span class="k">${w.kg ? kg1(w.kg) + ' kg' : ''}</span><span class="x">${w.src === 'mano' ? `<button type="button" class="btn link" data-w="${w.day}">Borrar</button>` : ''}</span></div>`).join('');
+  // --- semana
+  if (p.week) renderPw(p);
+  // --- plan
+  $('#ppMeta').value = nf(c.meta, c.meta % 1 ? 1 : 0); $('#ppIni').value = c.inicio; $('#ppRep').value = c.reparto;
+  document.querySelectorAll('#ppRit button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.v === c.ritmo));
+  if (p.base){
+    const bb = p.base;
+    $('#planTxt').innerHTML = p.mantener ? 'En mantenimiento: sin recorte.' :
+      `Gastas unas ${kc(p.gasto.media)} kcal al día. Para bajar ${nf(c.ritmo, 1)} kg por semana: <b>${kc(bb.lj)} kcal</b> al día de lunes a jueves y <b>${kc(bb.finde)} kcal</b> para todo el finde.` +
+      (p.prevision ? ` Llegarías a ${nf(c.meta, c.meta % 1 ? 1 : 0)} kg hacia el ${fdate(p.prevision.real || p.prevision.plan)}${p.prevision.real ? ', al ritmo que llevas' : ''}.` : '');
+    $('#ppRepTxt').textContent = `Lunes a jueves carga con el ${c.reparto} % del recorte: ${kc(bb.lj)} kcal al día y ${kc(bb.finde_dia)} en el finde.`;
+    const k = p.calibracion;
+    $('#calTxt').textContent = 'A partir de la cuarta semana compara lo que comes con lo que baja tu peso y corrige el gasto de Garmin. Hacen falta 5 pesajes y casi todos los días apuntados. ' +
+      (k.ok ? `Ahora aplica un ${nf((k.f - 1) * 100, 1)} %: Garmin dice ${kc(k.garmin)} kcal al día y tus datos apuntan a ${kc(k.real)}.` : 'Aún no se aplica.');
+  }
+  drawPeso();
+  figData();
+}
+function eatBar(extra){
+  const p = P.d && P.d.plan, h = p && p.hoy; if (!h) return;
+  const fin = h.modo === 'finde', tot = fin ? p.bolsa.total : h.tope, com = fin ? p.bolsa.comido : h.comido;
+  const pc = v => Math.max(0, Math.min(100, v / tot * 100)), t2 = com + extra;
+  const niv = t2 > tot ? 'bad' : (extra ? t2 > tot * .85 : h.nivel === 'warn') ? 'warn' : '';
+  $('#eatBar').innerHTML = (extra ? `<i class="mas ${niv}" style="width:${pc(t2)}%"></i>` : '') + `<i class="${h.nivel === 'bad' ? 'bad' : extra ? '' : niv}" style="width:${pc(com)}%"></i>`;
+}
+function renderMeals(){
+  const day = $('#eatDay').value, l = P.d.comidas.filter(m => m.day === day), tot = l.reduce((a, m) => a + m.kcal, 0);
+  $('#eatList').innerHTML = (l.length ? `<div class="label" style="padding:8px 0">${day === S.status.today ? 'Hoy' : fdate(day)}: ${kc(tot)} kcal</div>` : '') +
+    l.map(m => `<div class="eat-row"><span class="s">${esc(m.slot[0].toUpperCase() + m.slot.slice(1))}</span><span>${esc(m.text)}</span><span class="k">${kc(m.kcal)}</span><span class="x"><button type="button" class="btn link" data-e="${m.id}">Editar</button><button type="button" class="btn link" data-x="${m.id}">Borrar</button></span></div>`).join('');
+}
+function renderPw(p){
+  const w = p.week, b = p.bolsa, mj = w.slice(0, 4), vd = w.slice(4), max = Math.max(...mj.map(x => Math.max(x.tope, x.kcal))) * 1.12;
+  $('#pwSub').innerHTML = `La raya es tu tope de cada día. El finde es una bolsa común${b.dif ? `, que esta semana ha ${b.dif > 0 ? 'ganado' : 'perdido'} ${kc(Math.abs(b.dif))} kcal` : ''}.`;
+  $('#pw').innerHTML = mj.map(x => {
+    const sin = x.estado === 'sin', dif = x.tope - x.kcal;
+    const t = !x.cuenta ? 'antes del plan' : x.estado === 'futuro' ? 'tope ' + kc(x.tope) : sin ? 'sin apuntar' : dif < -50 ? '+' + kc(-dif) : x.estado === 'hoy' ? 'quedan ' + kc(Math.max(dif, 0)) : 'bien';
+    return `<div class="pw-d ${x.estado === 'hoy' ? 'today' : ''}"><div class="pw-t" title="Gasto normal: ${kc(x.gasto_normal)} kcal${x.gasto ? '. Gastaste ' + kc(x.gasto) : ''}"><i class="${dif < -50 && !sin ? 'bad' : ''}" style="height:${x.kcal / max * 100}%"></i><u style="bottom:${x.tope / max * 100}%"></u></div>
+      <span class="n">${DOW[x.dow]} ${+x.day.slice(8)}</span><b>${x.kcal ? kc(x.kcal) : '–'}</b><span class="${dif < -50 && !sin && x.cuenta ? 'bad-t' : ''}">${t}</span></div>`;
+  }).join('') + (() => {
+    const q = b.total - b.comido, hoyV = vd.some(x => x.estado === 'hoy');
+    return `<div class="pw-d ${hoyV ? 'today' : ''}"><div class="pw-t v pw-h">${vd.filter(x => x.kcal).map(x => `<i class="${q < -50 ? 'bad' : ''}" style="width:${Math.min(100, x.kcal / Math.max(b.total, b.comido) * 100)}%"></i>`).join('')}${b.comido ? '' : '<em>bolsa sin tocar</em>'}</div>
+      <span class="n">V ${+vd[0].day.slice(8)} · S ${+vd[1].day.slice(8)} · D ${+vd[2].day.slice(8)}</span><b>${b.comido ? kc(b.comido) + ' de ' : ''}${kc(b.total)}</b><span class="${q < -50 ? 'bad-t' : ''}">${q < -50 ? '+' + kc(-q) : 'te quedan ' + kc(Math.max(q, 0))}</span></div>`;
+  })();
+}
+// --- estimación mientras escribes
+let estT = null;
+async function estimate(){
+  const text = $('#eatText').value.trim(), box = $('#eatEst'), n = ++P.seq;
+  if (!text){ box.hidden = true; P.est = null; eatBar(0); return; }
+  let e; try { e = await api('/api/food/estimate', {method:'POST', body:{text}}); } catch(err){ return; }
+  if (n !== P.seq) return;
+  P.est = e; box.hidden = false;
+  const h = P.d && P.d.plan.hoy, old = P.edit ? (P.d.comidas.find(m => m.id === P.edit) || {kcal:0}).kcal : 0;
+  let prev = '';
+  if (h && e.items.length && $('#eatDay').value === S.status.today){
+    const q = h.queda - e.kcal + old, fin = h.modo === 'finde';
+    prev = `<p class="${q < 0 ? 'bad-t' : ''}"><b>${q >= 0 ? `Si lo añades, te quedan ${kc(q)} kcal ${fin ? 'para el finde' : 'hoy'}.` : `Si lo añades, te pasas en ${kc(-q)} kcal${fin ? ' este finde' : ', que saldrían del finde'}.`}</b></p>`;
+    eatBar(e.kcal - old);
+  } else eatBar(0);
+  box.innerHTML = (e.items.length ? `<div class="tot"><b>${kc(e.kcal)} kcal</b><span class="note">entre ${kc(e.low)} y ${kc(e.high)} · ${e.prot} g de proteína</span></div>
+    <ul>${e.items.map(i => `<li><span style="color:inherit">${esc(i.name)}</span><span>${i.grams != null ? nf(i.grams) + ' g · ' : ''}${kc(i.kcal)} kcal</span></li>`).join('')}</ul>` : '') +
+    e.unknown.map((u, k) => `<div class="unk"><span>No conozco «${esc(u)}». ¿Cuántas kcal tiene?</span><input type="text" inputmode="numeric" data-u="${k}" aria-label="Calorías de ${esc(u)}"><button type="button" class="btn small" data-u="${k}">Recordar</button></div>`).join('') +
+    e.notes.map(t => `<p class="note">${esc(t)}</p>`).join('') + prev;
+}
+$('#eatText').oninput = () => { clearTimeout(estT); estT = setTimeout(estimate, 220); };
+$('#eatText').onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); addMeal(); } };
+$('#eatDay').onchange = () => { if (P.d) renderMeals(); estimate(); };
+async function addMeal(text){
+  const t = (text || $('#eatText').value).trim(); if (!t){ toast('Escribe qué has comido.', true); return; }
+  const btn = $('#eatAdd'); if (btn.disabled) return; btn.disabled = true;
+  const ok = await pesoPost('/api/meal', {id: (!text && P.edit) || uid(), day: $('#eatDay').value, slot: text ? 'picoteo' : $('#eatSlot').value, text: t}, 'Apuntado');
+  btn.disabled = false;
+  if (ok && !text){ P.edit = null; btn.textContent = 'Añadir'; $('#eatText').value = ''; clearTimeout(estT); estimate(); }
+}
+$('#eatAdd').onclick = () => addMeal();
+$('#eatTreats').onclick = e => { const b = e.target.closest('button'); if (b) addMeal(b.dataset.t); };
+$('#eatOften').onclick = e => { const b = e.target.closest('button'); if (b){ const i = $('#eatText'); i.value = (i.value.trim() ? i.value.trim().replace(/,$/, '') + ', ' : '') + b.dataset.t; i.focus(); estimate(); } };
+$('#eatEst').onclick = async e => {
+  const b = e.target.closest('button[data-u]'); if (!b) return;
+  const v = $(`#eatEst input[data-u="${b.dataset.u}"]`).value.trim();
+  if (await pesoPost('/api/food', {name: P.est.unknown[+b.dataset.u], kcal: v}, 'Guardado: la próxima vez lo reconozco')) estimate();
+};
+$('#eatList').onclick = e => {
+  const x = e.target.closest('[data-x]'), ed = e.target.closest('[data-e]');
+  if (x) pesoPost('/api/meal/delete', {id: x.dataset.x}, 'Borrado');
+  if (ed){ const m = P.d.comidas.find(q => q.id === ed.dataset.e); if (!m) return; P.edit = m.id; $('#eatText').value = m.text; $('#eatSlot').value = m.slot; $('#eatAdd').textContent = 'Guardar'; $('#eatText').focus(); estimate(); }
+};
+$('#pesSave').onclick = async () => {
+  if (!$('#pesKg').value.trim() && !$('#pesCm').value.trim()){ toast('Escribe tu peso.', true); return; }
+  if (await pesoPost('/api/weight', {day: $('#pesDay').value, kg: $('#pesKg').value, waist: $('#pesCm').value}, 'Peso guardado')){ $('#pesKg').value = $('#pesCm').value = ''; P.kg = null; figData(); }
+};
+$('#pesList').onclick = e => { const b = e.target.closest('[data-w]'); if (b) pesoPost('/api/weight', {day: b.dataset.w}, 'Borrado'); };
+$('#pesGlance').onclick = () => setView('peso', true);
+$('#ppMeta').onchange = e => pesoPost('/api/weight/plan', {meta: e.target.value}).then(() => { P.kg = null; });
+$('#ppIni').onchange = e => { if (e.target.value) pesoPost('/api/weight/plan', {inicio: e.target.value}); };
+$('#ppRep').onchange = e => pesoPost('/api/weight/plan', {reparto: e.target.value});
+$('#ppRit').onclick = e => { const b = e.target.closest('button'); if (b) pesoPost('/api/weight/plan', {ritmo: b.dataset.v}); };
+$('#pesSeg').onclick = e => { const b = e.target.closest('button'); if (b){ P.view = b.dataset.p; drawPeso(); } };
+
+// --- gráfica del peso
+function drawPeso(){
+  if (!P.d) return;
+  document.querySelectorAll('#pesSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === P.view));
+  const p = P.d.plan, c = p.cfg, t = p.tend, svg = $('#pesSvg'), W = svg.clientWidth, H = svg.clientHeight; 
+  $('#pesTrend').textContent = !t ? 'Aún no hay pesajes.' : t.kg_sem != null ? `Ahora ${kg1(t.kg)} kg, sin contar los sube y baja del agua. ${t.kg_sem < 0 ? 'Bajas' : 'Subes'} ${nf(Math.abs(t.kg_sem), 2)} kg por semana.` : `Último pesaje: ${kg1(t.last_kg)} kg, el ${fdate(t.last)}. Con 4 pesajes en dos semanas verás tu ritmo real.`;
+  if (!W) return;
+  const all = P.d.pesajes.filter(w => w.kg), ini = c.inicio, fin = p.prevision ? p.prevision.plan : null;
+  const pts = P.view === 'todo' ? all : all.filter(w => w.day >= addDays(ini, -30));
+  const kIni = (all.find(w => w.day >= ini) || all[all.length - 1] || {}).kg;
+  const x0 = P.view === 'todo' && all.length ? all[0].day : addDays(ini, -30), x1 = [S.status.today, fin || S.status.today, addDays(ini, 60)].sort().pop();
+  const ys = pts.map(w => w.kg).concat([c.meta], kIni ? [kIni] : []), lo = Math.floor(Math.min(...ys) - 1), hi = Math.ceil(Math.max(...ys) + 1);
+  const L = 34, R = 14, T = 12, B = 24, X = d => L + (tms(d) - tms(x0)) / (tms(x1) - tms(x0)) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const st = [1, 2, 5, 10].find(s => (hi - lo) / s <= 6) || 10; let o = '';
+  for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) o += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  const n = Math.max(2, Math.min(6, Math.floor(W / 130)));
+  for (let i = 0; i <= n; i++){ const q = new Date(tms(x0) + (tms(x1) - tms(x0)) * i / n).toISOString().slice(0, 10); o += `<text x="${X(q)}" y="${H - 6}" text-anchor="${i ? i === n ? 'end' : 'middle' : 'start'}">${P.view === 'todo' ? MONTHS[+q.slice(5, 7) - 1] + ' ' + q.slice(0, 4) : +q.slice(8) + ' ' + MONTHS[+q.slice(5, 7) - 1]}</text>`; }
+  o += `<line x1="${L}" x2="${W - R}" y1="${Y(c.meta)}" y2="${Y(c.meta)}" stroke="var(--ok)" stroke-width="2"/><text x="${L + 6}" y="${Y(c.meta) - 6}" style="fill:var(--ok);font-weight:700">Meta ${nf(c.meta, c.meta % 1 ? 1 : 0)} kg</text>`;
+  if (fin && kIni) o += `<line x1="${X(ini)}" y1="${Y(kIni)}" x2="${X(fin)}" y2="${Y(c.meta)}" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 5"/>`;
+  if (pts.length > 1) o += `<path d="M${pts.map(w => X(w.day).toFixed(1) + ' ' + Y(w.kg).toFixed(1)).join('L')}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  o += pts.map(w => `<circle cx="${X(w.day)}" cy="${Y(w.kg)}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"><title>${fdate(w.day)}: ${kg1(w.kg)} kg</title></circle>`).join('');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = o;
+}
+
+// --- figura 3D: una malla a varios pesos (figura.py) que se mezcla según el peso
+const F3 = {gl:null, ready:null, ang:.42, sel:null, cur:null, off:0, raf:0};
+function figLoad(){
+  return F3.ready || (F3.ready = (async () => {
+    const f = P.d.figura, buf = await (await fetch('/api/figure')).arrayBuffer(), n = f.puntos, k = f.pesos.length;
+    const all = new Int16Array(buf, 0, n * 3 * k), pos = [];
+    for (let a = 0; a < k; a++){ const v = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) v[i] = all[a * n * 3 + i] / 50 + (a ? pos[a - 1][i] : 0); pos.push(v); }
+    F3.tri = new Uint16Array(buf, n * 3 * k * 2, f.triangulos * 3); F3.idx = new Uint16Array(F3.tri.length);
+    for (let i = 0; i < f.triangulos; i++) for (let q = 0; q < 3; q++) F3.idx[i * 3 + q] = F3.tri[q * f.triangulos + i];
+    F3.pos = pos; F3.n = n; F3.w = f.pesos; F3.waist = f.cintura; F3.v = new Float32Array(n * 3);
+    const sm = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, m = pos[1];
+    F3.ref = new Float32Array(n * 2); F3.mask = new Float32Array(n);
+    for (let i = 0; i < n; i++){ const x = Math.abs(m[i]), y = m[n + i]; F3.ref[i * 2] = y; F3.ref[i * 2 + 1] = x > 23.5 ? 1 : 0; F3.mask[i] = x > 23.5 ? 0 : sm(84, 97, y) * (1 - sm(114, 128, y)); }
+    glInit();
+  })());
+}
+function glInit(){
+  const cv = $('#figCanvas'), gl = cv.getContext('webgl', {antialias:true, alpha:true, premultipliedAlpha:true});
+  if (!gl) throw new Error('sin WebGL');
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, `attribute vec3 p,n;attribute vec2 r;uniform vec2 a;uniform float s;varying vec3 vn,vp;varying vec2 vr;
+    void main(){vec3 q=vec3(p.x*a.x+p.z*a.y,p.y-88.,p.z*a.x-p.x*a.y);vn=vec3(n.x*a.x+n.z*a.y,n.y,n.z*a.x-n.x*a.y);vr=r;
+    float d=560.-q.z;vp=vec3(q.x,q.y-20.,q.z-560.);float f=560./96.;gl_Position=vec4(q.x*f/s,(q.y)*f,(d-300.)*2./600.*d-d,d);}`));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision mediump float;varying vec3 vn,vp;varying vec2 vr;uniform vec3 skin,cloth;
+    void main(){vec3 N=normalize(vn),V=normalize(-vp),L=normalize(vec3(-.45,.62,.65)),L2=normalize(vec3(.8,.15,.35));
+    float top=99.6,bot=66.;float c=(1.-step(.5,vr.y))*smoothstep(bot-.35,bot+.35,vr.x)*(1.-smoothstep(top-.35,top+.35,vr.x));
+    vec3 col=mix(skin,cloth,c);float k=max(dot(N,L),0.),k2=max(dot(N,L2),0.),h=.5+.5*N.y,rim=pow(1.-max(dot(N,V),0.),3.);
+    vec3 o=col*(.30+.20*h+.62*k+.16*k2)+rim*.10+pow(max(dot(N,normalize(L+V)),0.),28.)*.07;gl_FragColor=vec4(o,1.);}`));
+  gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('programa');
+  gl.useProgram(pr); gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
+  const at = n => gl.getAttribLocation(pr, n), un = n => gl.getUniformLocation(pr, n);
+  F3.at = {p:at('p'), n:at('n'), r:at('r')}; F3.un = {a:un('a'), s:un('s'), skin:un('skin'), cloth:un('cloth')};
+  Object.values(F3.at).forEach(i => gl.enableVertexAttribArray(i));
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, F3.idx, gl.STATIC_DRAW);
+  const rb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, rb); gl.bufferData(gl.ARRAY_BUFFER, F3.ref, gl.STATIC_DRAW); gl.vertexAttribPointer(F3.at.r, 2, gl.FLOAT, false, 0, 0);
+  F3.body = [0, 1].map(() => ({v:gl.createBuffer(), n:gl.createBuffer(), kg:null})); F3.gl = gl;
+}
+function figPose(b, kg){       // mezcla la malla al peso kg y calcula sus normales
+  const key = kg.toFixed(2) + '|' + F3.off.toFixed(2); if (b.kg === key) return; b.kg = key;
+  const n = F3.n, W = F3.w, K = W.length, v = F3.v, N = new Float32Array(n * 3), I = F3.idx, gl = F3.gl;
+  for (let i = 0; i < n; i++){
+    const w = Math.max(W[0], Math.min(W[K - 1], kg + F3.off * F3.mask[i])); let a = 0; while (a < K - 2 && w > W[a + 1]) a++;
+    const f = (w - W[a]) / (W[a + 1] - W[a]), A = F3.pos[a], B = F3.pos[a + 1];
+    for (let q = 0; q < 3; q++) v[i * 3 + q] = A[q * n + i] + (B[q * n + i] - A[q * n + i]) * f;
+  }
+  for (let t = 0; t < I.length; t += 3){
+    const a = I[t] * 3, c = I[t + 1] * 3, d = I[t + 2] * 3, x1 = v[c] - v[a], y1 = v[c + 1] - v[a + 1], z1 = v[c + 2] - v[a + 2], x2 = v[d] - v[a], y2 = v[d + 1] - v[a + 1], z2 = v[d + 2] - v[a + 2];
+    const x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2;
+    for (const o of [a, c, d]){ N[o] += x; N[o + 1] += y; N[o + 2] += z; }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, b.v); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, b.n); gl.bufferData(gl.ARRAY_BUFFER, N, gl.DYNAMIC_DRAW);
+}
+function figDraw(){
+  F3.raf = 0; const gl = F3.gl, cv = $('#figCanvas'); if (!gl || gl.isContextLost() || !cv.clientWidth) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
+  let mas = false;
+  if (F3.cur == null || matchMedia('(prefers-reduced-motion: reduce)').matches) F3.cur = F3.sel;
+  if (Math.abs(F3.cur - F3.sel) > .05){ F3.cur += (F3.sel - F3.cur) * .22; mas = true; } else F3.cur = F3.sel;
+  if (F3.to != null){ const d = F3.to - F3.ang; if (Math.abs(d) > .01){ F3.ang += d * .2; mas = true; } else { F3.ang = F3.to; F3.to = null; } }
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const half = Math.floor(w / 2); gl.uniform2f(F3.un.a, Math.cos(F3.ang), Math.sin(F3.ang)); gl.uniform1f(F3.un.s, half / h);
+  [F3.cur, P.d.plan.cfg.meta].forEach((kg, i) => {
+    const b = F3.body[i]; figPose(b, kg); gl.viewport(i * half, 0, half, h);
+    gl.uniform3f(F3.un.skin, .86, .72, .61); i ? gl.uniform3f(F3.un.cloth, .10, .55, .32) : gl.uniform3f(F3.un.cloth, .12, .40, .80);
+    gl.bindBuffer(gl.ARRAY_BUFFER, b.v); gl.vertexAttribPointer(F3.at.p, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, b.n); gl.vertexAttribPointer(F3.at.n, 3, gl.FLOAT, false, 0, 0);
+    gl.drawElements(gl.TRIANGLES, F3.idx.length, gl.UNSIGNED_SHORT, 0);
+  });
+  if (mas) figReq();
+}
+function figReq(){ if (!F3.raf) F3.raf = requestAnimationFrame(figDraw); }
+function figData(){
+  const d = P.d, p = d.plan, w = d.pesajes.filter(x => x.kg), t = p.tend, now = t ? t.kg : null, meta = p.cfg.meta;
+  if (P.kg == null) P.kg = now || meta;
+  const dif = now ? now - meta : null;
+  $('#figSub').textContent = now ? `${kg1(now)} kg${d.altura ? `, IMC ${nf(now / d.altura ** 2, 1)}` : ''}. ${dif > .2 ? `Te faltan ${kg1(dif)} kg para tu meta.` : 'Estás en tu meta.'}` : 'Apunta tu peso para empezar.';
+  const mx = w.reduce((a, x) => !a || x.kg >= a.kg ? x : a, null), mn = w.reduce((a, x) => !a || x.kg < a.kg ? x : a, null);
+  const my = x => MONTHS[+x.day.slice(5, 7) - 1] + ' ' + x.day.slice(0, 4), ch = [];
+  if (now) ch.push([now, 'Hoy']);
+  if (mx && now && mx.kg > now + 2) ch.push([mx.kg, my(mx)]);
+  if (mn && now && mn.kg < now - 2) ch.push([mn.kg, my(mn)]);
+  P.chips = ch;
+  $('#figChips').innerHTML = ch.map(c => `<button type="button" data-k="${c[0]}" aria-pressed="${Math.abs(c[0] - P.kg) < .06}">${c[1]} <small>${kg1(c[0])} kg</small></button>`).join('');
+  $('#figA').textContent = kg1(P.kg) + ' kg'; $('#figB').textContent = kg1(meta) + ' kg';
+  $('#figAl').textContent = (ch.find(c => Math.abs(c[0] - P.kg) < .06) || [0, 'Así serías'])[1];
+  $('#figRange').value = P.kg;
+  const cv = $('#figCanvas'); cv.setAttribute('aria-label', `Figura 3D a ${kg1(P.kg)} kg junto a otra a ${kg1(meta)} kg`);
+  if (!cv.clientWidth) return;
+  F3.sel = P.kg;
+  figLoad().then(() => {
+    // si hay cintura medida, la tripa de la figura se lleva a esa medida
+    const c = [...d.pesajes].reverse().find(x => x.waist); F3.off = 0;
+    if (c){
+      const k = c.kg || (w.filter(x => x.day <= c.day).pop() || {}).kg || now, C = F3.waist, W = F3.w; let a = 0; while (a < C.length - 2 && c.waist > C[a + 1]) a++;
+      if (k) F3.off = Math.max(-12, Math.min(12, W[a] + (c.waist - C[a]) / (C[a + 1] - C[a]) * (W[a + 1] - W[a]) - k));
+    }
+    figReq();
+  }).catch(e => { cv.hidden = true; $('.fig').innerHTML = '<p class="note" style="padding:20px 8px">Este navegador no puede mostrar la figura 3D (necesita WebGL).</p>'; console.error(e); });
+}
+$('#figRange').oninput = e => { P.kg = +e.target.value; figData(); };
+$('#figChips').onclick = e => { const b = e.target.closest('button'); if (b){ P.kg = +b.dataset.k; figData(); } };
+$('#figViews').onclick = e => { const b = e.target.closest('button'); if (b){ const T = 2 * Math.PI, d = -b.dataset.a / 180 * Math.PI; F3.to = d + Math.round((F3.ang - d) / T) * T; figReq(); } };
+{
+  const cv = $('#figCanvas'); let x0 = null;
+  cv.onpointerdown = e => { x0 = e.clientX; F3.to = null; cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = e => { if (x0 != null){ F3.ang += (e.clientX - x0) * .011; x0 = e.clientX; figReq(); } };
+  cv.onpointerup = cv.onpointercancel = () => { x0 = null; };
+  cv.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight'){ e.preventDefault(); F3.ang += e.key === 'ArrowLeft' ? -.2 : .2; figReq(); } };
+  cv.addEventListener('webglcontextlost', e => e.preventDefault());
+  cv.addEventListener('webglcontextrestored', () => { try { glInit(); figReq(); } catch(e){ console.error(e); } });
+  new ResizeObserver(() => { if (P.d && $('#figCanvas') && document.body.dataset.view === 'peso'){ drawPeso(); figReq(); } }).observe($('#pes'));
+}
+
 // ---------- secciones (Hoy, Tendencias, Datos, Actividades)
-const VIEWS = ['hoy', 'tendencias', 'datos', 'actividades', 'sesiones'];
+const VIEWS = ['hoy', 'peso', 'tendencias', 'datos', 'actividades', 'sesiones'];
 function setView(v, scroll){
   if (!VIEWS.includes(v)) v = 'hoy';
   document.body.dataset.view = v;
@@ -2212,6 +2661,7 @@ function setView(v, scroll){
   requestAnimationFrame(() => { drawChart(); drawFitnessCharts(); drawEvo(); drawStats(); });
   if (scroll) window.scrollTo(0, 0);
   if (v === 'sesiones') loadSessions();
+  if (v === 'peso') loadPeso();
 }
 document.querySelectorAll('#tabs [data-view]').forEach(b => b.onclick = () => setView(b.dataset.view, true));
 { let v0 = 'hoy'; try { v0 = localStorage.getItem('view') || 'hoy'; } catch(e){} setView(v0); }
