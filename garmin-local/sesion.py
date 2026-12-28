@@ -807,6 +807,8 @@ def analyze_day(day, acts, streams, plan, ctx):
         verdict = {"calidad": "Sesión de calidad", "tempo": "Sesión de tempo", "suave": "Sesión suave",
                    "aerobico": "Sesión de zona 2"}.get(done, "Sesión")
         verdict += f" de {minutes} min"
+    if ctx.get("malo") and main:
+        verdict, level = f"Entrenaste estando malo, {minutes} min", "warn"
     # lo más destacado del cuerpo
     worst = [i for x in out_acts for i in x["items"] if i["level"] != "ok" and "rango" not in i["text"]]
     good = [i for x in out_acts for i in x["items"] if i["level"] == "ok" and ("más que tu media" in i["text"] or "Mejor potencia" in i["text"] or "Desacople" in i["text"])]

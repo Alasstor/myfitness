@@ -7,6 +7,8 @@ import math
 import re
 from datetime import date, datetime, timedelta
 
+import malo
+
 # ---------------------------------------------------------------- carga de cada actividad
 
 def trimp_banister(duration_s, hr_avg, hr_max, hr_rest, sex="h"):
@@ -333,7 +335,8 @@ def bike_hr_model(acts, today):
     Mira las últimas 6 semanas; si hay menos de 3 sesiones, o todas a potencias parecidas (menos
     de 20 W entre la más suave y la más fuerte), mira hasta 90 días. Si las sesiones siguen a
     potencias parecidas, usa una pendiente típica de 0,4 ppm/W que pasa por tu media. Con menos
-    de 3 sesiones, devuelve None. No cuentan las hechas justo después de otra (mark_after_load).
+    de 3 sesiones, devuelve None. No cuentan las hechas justo después de otra (mark_after_load)
+    ni las hechas estando malo (_malo): subirían el pulso «normal».
     acts: actividades tal como las envía Garmin. today: date o 'AAAA-MM-DD'.
     """
     if isinstance(today, str):
@@ -345,7 +348,7 @@ def bike_hr_model(acts, today):
         for a in acts or []:
             typ = a.get("activityType") or {}
             key = typ.get("typeKey") if isinstance(typ, dict) else str(typ)
-            if sport_group(key) != "Ciclismo" or a.get("_after"):
+            if sport_group(key) != "Ciclismo" or a.get("_after") or a.get("_malo"):
                 continue
             day = (a.get("startTimeLocal") or "")[:10]
             if not day or day < since or day > today.isoformat():
@@ -674,6 +677,12 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     long_days = sorted({a["day"] for a in acts if (a.get("duration") or 0) >= 7200 and a["day"] <= lastd})
     days_since_long = (target - date.fromisoformat(long_days[-1])).days if long_days else 99
 
+    # «Estoy malo», vuelta gradual o alarma reciente (ver malo.py)
+    enf = malo.estado((prof or {}).get("malo"), rows, target,
+                      [a["day"] for a in acts if (a.get("type") or "") not in ("walking", "hiking")],
+                      (prof or {}).get("malo_notas") or [], (prof or {}).get("bike_check"), (prof or {}).get("alarma_ok"))
+    fase = enf["fase"] if enf else None
+
     # Estado: la fila del último día pasado (forma, fatiga, ratio, monotonía al cierre de ese día)
     st = R.get(lastd) or rows[-1]
     form = None
@@ -816,6 +825,12 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         kind = "larga"
         add("ok", f"Tu última salida de 2 horas o más fue hace {days_since_long if days_since_long < 99 else 'mucho'} días. Las salidas largas son lo que más te ha hecho mejorar en bici.")
     goal = weekly_goal(rows, target, (prof or {}).get("goal_ramp"))
+    # La semana en la que has estado malo no se persigue la carga: el objetivo queda en pausa
+    lunes = target - timedelta(days=target.weekday())
+    goal_pause = bool(goal) and (fase in ("malo", "vuelta") or any(
+        malo.en_malo((prof or {}).get("malo"), (lunes + timedelta(days=i)).isoformat()) for i in range(target.weekday() + 1)))
+    if goal_pause:
+        goal = None
     max_hard = 1 if goal and goal["deload"] else 2   # en semana de descarga, una sola sesión dura
     if kind is None and ready and not load_cap and hard7 < max_hard and days_since_hard >= 2:
         kind = "vo2" if (hrv7_high and days_since_hard >= 4) else "umbral"
@@ -832,16 +847,44 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         else:
             add("ok", "Toca volumen en zona 2, la base de tus mejores bloques.")
 
-    if hrv is not None and lo is not None and not hrv_low and not any("VFC" in w["text"] for w in why):
+    # Estar malo manda sobre todo lo demás; la vuelta y la alarma solo pueden suavizar el entreno
+    if fase == "malo":
+        kind = "descanso"
+        why[:] = []
+        dm = date.fromisoformat(enf["desde"])
+        add("bad", f"Marcaste que estás malo desde el {DIAS[dm.weekday()]} {dm.day}.")
+        if hrv is not None and rhr is not None and not hrv_low and not rhr_high:
+            add("warn", "La VFC y el pulso de la noche salen normales, pero eso no quiere decir que ya estés bien: manda cómo te notas.")
+    elif enf:
+        antes = kind
+        kind = malo.limita(kind, enf["kind"])
+        if kind != antes:
+            why[:] = [w for w in why if w["level"] != "ok"]
+        if fase == "vuelta":
+            txt = f"Vuelta gradual tras {enf['dias']} {'día' if enf['dias'] == 1 else 'días'} malo: escalón {enf['paso']} de {enf['pasos']}, {enf['texto']}."
+            if enf["repite"]:
+                txt += " Lo repites porque la última sesión no te sentó bien."
+        elif fase == "fin":
+            txt = f"Acabas de terminar la vuelta tras estar malo: {malo.FIN_DIAS} días más sin salidas largas ni intensidad."
+        elif enf.get("noche") and (target - date.fromisoformat(enf["noche"]["day"])).days <= malo.ALARMA_DIAS:
+            n_ = enf["noche"]
+            dn = date.fromisoformat(n_["day"])
+            txt = (f"La noche del {DIAS[dn.weekday()]} {dn.day} salió muy alterada (FC en reposo {n_['rhr']}, lo tuyo es {n_['rhr_n']}; "
+                   f"VFC {n_['hrv']}, con una media de {n_['hrv_n']}). Aunque las siguientes salgan bien, sigue contando {malo.ALARMA_DIAS} días.")
+        else:
+            txt = "Anotaste que estabas enfermo: hoy, como mucho, algo suave. Si sigues mal, márcalo y descansa."
+        why.insert(0, {"level": "warn", "text": txt})
+
+    if fase != "malo" and hrv is not None and lo is not None and not hrv_low and not any("VFC" in w["text"] for w in why):
         add("ok", "Tu VFC está dentro de tu rango normal.")
-    if rhr is not None and base is not None and not rhr_high and not any("FC en reposo" in w["text"] for w in why):
+    if fase != "malo" and rhr is not None and base is not None and not rhr_high and not any("FC en reposo" in w["text"] for w in why):
         add("ok", "Tu FC en reposo está en tu nivel normal.")
 
     # Pulso real frente al esperado en tu última sesión de bici (si fue hace 2 días o menos).
     # Solo avisa: no cambia el entreno, porque una sola sesión puede ser calor o el sensor.
     # Las hechas justo después de otra sesión no valen: ya empiezan con el pulso alto.
     chk = [c for c in (prof or {}).get("bike_check") or [] if not c.get("after")]
-    if chk and (target - date.fromisoformat(chk[0]["day"])).days <= 2:
+    if chk and fase != "malo" and (target - date.fromisoformat(chk[0]["day"])).days <= 2:
         c = chk[0]
         d = date.fromisoformat(c["day"])
         cuando = f"{DIAS[d.weekday()]} {d.day}"
@@ -895,6 +938,8 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
                            "5 × 4 min al rango indicado, con 4 min muy suaves entre series.",
                            "10–15 min soltando."]),
     }[kind]
+    if fase == "malo":
+        P = malo.descanso_malo(enf)
     rest_if = []
     if kind not in ("descanso",):
         if lo is not None:
@@ -910,22 +955,30 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         run_block = "corriste fuerte hace menos de 48 h y el impacto necesita más recuperación"
     elif runs2 and kind in ("umbral", "vo2"):
         run_block = "corriste en los dos últimos días: mejor no sumar series de impacto"
+    if fase == "vuelta" and enf["paso"] < 3:
+        run_block = "vuelves de estar malo, primero sin impacto"
     if pain:
         run_block = "anotaste molestias hace poco: mejor sin impacto"
     sports = sport_versions(kind, z, ftp, prof or {}, run_block)
     apply_goal(sports, kind, goal)
     # Zona 2: corta o larga según el día anterior
     dose = None
-    if kind == "aerobico":
+    if fase == "vuelta" and kind == enf["kind"]:
+        malo.recorta(sports, enf)
+        P = dict(P, title=f"Vuelta {enf['paso']} de {enf['pasos']}: {['muy suave', 'suave', 'zona 2 corta'][enf['paso'] - 1]}",
+                 minutes=enf["minutos"], summary="Corta y fácil. Si te sienta bien, la próxima sube un escalón.")
+    elif kind == "aerobico":
         ref = goal["avg_day"] if goal and not goal["deload"] else st.get("ctl")
         drift = ((prof or {}).get("drift") or {}).get(lastd)
         dose, motive = pick_dose(st.get("load") if st.get("day") == lastd else 0, ref, drift)
-        apply_dose(sports, dose, goal)
+        if fase in ("aviso", "fin"):
+            dose, motive = "corta", "aviso"
+        apply_dose(sports, dose, None if fase in ("aviso", "fin") else goal)
     # Prueba de referencia: en un día de zona 2, si la última fue hace 14 días o más (o nunca) y
     # el día anterior no hubo sesión dura (el pulso saldría alterado)
     tst = (prof or {}).get("test") or {}
     tw, tlast = tst.get("watts"), tst.get("last")
-    is_test = bool(kind == "aerobico" and tw and ftp and days_since_hard >= 2
+    is_test = bool(kind == "aerobico" and not enf and tw and ftp and days_since_hard >= 2
                    and (not tlast or (target - date.fromisoformat(tlast)).days >= 14))
     if is_test:
         for v in sports:
@@ -944,17 +997,20 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
     if dose and not is_test:
         P = dict(P, title=f"Fondo aeróbico {'corto' if dose == 'corta' else 'largo'}",
                  minutes=next((v["minutes"] for v in sports if v["sport"] == "Rodillo"), P["minutes"]),
-                 summary="Zona 2 corta: menos hoy para poder hacer más el próximo día." if dose == "corta"
+                 summary="Zona 2 corta y sin intensidad, para no precipitarse." if motive == "aviso"
+                 else "Zona 2 corta: menos hoy para poder hacer más el próximo día." if dose == "corta"
                  else "Zona 2 larga: el día anterior fue ligero, así que hoy toca volumen.")
         cual = "Hoy" if trained_today else "Ayer"
         if motive == "desacople":
             add("warn", f"{cual} el pulso se te fue un {_es(drift, 1)} % en la segunda mitad: toca la versión corta. "
                         "Quédate en la parte baja de vatios y mira si se repite.")
+        elif motive == "aviso":
+            pass
         elif motive == "lleno":
             add("ok", f"{cual} hiciste un día completo (carga {round(st.get('load') or 0)}): toca la versión corta, para no repetir la misma dosis.")
         else:
             add("ok", f"{cual} fue un día ligero o libre: toca la versión larga.")
-    if goal and dose:
+    if goal and dose and fase not in ("aviso", "fin"):
         add("ok", {"detras": "Vas por detrás de tu objetivo de la semana: las sesiones cortas de zona 2 se alargan.",
                    "en_camino": "Vas en camino con tu objetivo de la semana.",
                    "delante": "Vas por delante de tu objetivo de la semana.",
@@ -972,7 +1028,7 @@ def recommend(rows, acts, today, zones=None, ftp=None, prof=None):
         "trained_today": trained_today, "kind": kind, **P, "dose": dose, "sports": sports, "is_test": is_test,
         "why": why, "rest_if": rest_if, "ftp": ftp, "zones_source": z.get("source"),
         "bike_hr": (prof or {}).get("bike_hr"), "bike_check": (prof or {}).get("bike_check"),
-        "goal": goal,
+        "goal": goal, "goal_pause": goal_pause, "malo": enf,
         "state": {"streak": streak, "hard3": hard3, "hard7": hard7, "days_since_long": days_since_long if days_since_long < 99 else None,
                   "form": round(form, 1) if form is not None else None, "hrv": hrv, "hrv_lo": lo, "rhr": rhr},
     }

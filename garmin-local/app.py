@@ -39,6 +39,7 @@ import fitvo2
 import forma
 import fuerza
 import intervals
+import malo
 import peso
 import sesion
 import stats
@@ -315,6 +316,8 @@ def _prepare(con):
     # Cómo te sentiste en cada actividad: esfuerzo percibido (1–10), molestias y una nota
     con.execute("""CREATE TABLE IF NOT EXISTS feelings(
         id INTEGER PRIMARY KEY, day TEXT, rpe INTEGER, pain INTEGER, note TEXT, updated REAL)""")
+    # «Estoy malo»: primer y último día malo (vacío mientras dure); skip = sin vuelta gradual
+    con.execute("""CREATE TABLE IF NOT EXISTS sick(start TEXT PRIMARY KEY, end TEXT, skip INTEGER, updated REAL)""")
     # Pestaña Peso: pesajes a mano (además de los de Garmin), comidas y tus platos guardados
     con.execute("""CREATE TABLE IF NOT EXISTS weights(day TEXT PRIMARY KEY, kg REAL, waist REAL, updated REAL)""")
     con.execute("""CREATE TABLE IF NOT EXISTS meals(
@@ -965,7 +968,7 @@ def import_backup(raw):
             raise ApiError("config.json no es válido.", 400)
         cfg = load_config()
         cfg.update({k: v for k, v in new.items() if k in ("api_key", "intervals_key", "fc_max", "fc_reposo", "sexo", "ftp",
-                                                  "peso", "subida_forma", "prueba_w", "zones", "peso_plan", "cuidar_rodilla", "paron_ok")})
+                                                  "peso", "subida_forma", "prueba_w", "zones", "peso_plan", "cuidar_rodilla", "paron_ok", "alarma_ok")})
         save_config(cfg)
         G.reset()
         done.append("tu clave y tus ajustes" if new.get("api_key") else "tus ajustes")
@@ -1414,17 +1417,25 @@ def habits_data():
     hoy = [a for a in acts if dia(a) == today and "strength" not in tipo(a)]
     est = fuerza.estado(today, garmin_f | apuntadas, plan, any(sesion.done_kind(a) in ("calidad", "tempo") for a in hoy), bool(hoy))
     prox = "B" if logs and logs[-1]["rut"] == "A" else "A"
+    fase = (plan.get("malo") or {}).get("fase")
+    if fase in ("malo", "vuelta", "aviso") and not est["por"].startswith("Hecha"):
+        est.update(toca=False, opcional=False, por={"malo": "Mientras estés malo, nada de fuerza.",
+                                                    "vuelta": "Vuelve a la fuerza cuando acabes la vuelta gradual.",
+                                                    "aviso": "Hoy no: primero aclara si estás malo."}[fase])
     goal = plan.get("goal") or {}
     extra = [(x["day"], (x["min"] or 0) * 60) for x in logs if x["day"] not in garmin_f]     # la de Garmin ya está en las actividades
     bici = next((forma.sport_group(tipo(a)) for a in reversed(acts)), None)
+    paron = constancia.paron({dia(a) for a in acts} | apuntadas, today, cfg.get("paron_ok"),
+                             bool(fase) or (plan.get("kind") in ("descanso", "recuperacion") and plan.get("day") == today),
+                             bool(pain), {"Ciclismo": "rodillo", "Carrera": "elíptica o cinta", "Natación": "natación"}.get(bici))
+    if paron and fase == "malo":
+        paron["silencio"] = True          # el móvil tampoco avisa mientras estás malo
     return {
         "today": today,
         "fuerza": {**est, "rodilla": rod, "rutina": fuerza.rutina(prox, logs, rod, bool(goal.get("deload"))), "descanso": fuerza.DESCANSO,
                    "progreso": fuerza.progreso(logs), "logs": [{k: x[k] for k in ("id", "day", "rut", "min", "sens")} for x in logs[-60:]],
                    "sin_reloj": sorted(d for d, _ in extra)},
-        "paron": constancia.paron({dia(a) for a in acts} | apuntadas, today, cfg.get("paron_ok"),
-                                  plan.get("kind") in ("descanso", "recuperacion") and plan.get("day") == today, bool(pain),
-                                  {"Ciclismo": "rodillo", "Carrera": "elíptica o cinta", "Natación": "natación"}.get(bici)),
+        "paron": paron,
         "inviernos": constancia.inviernos([(dia(a), a.get("duration") or 0) for a in acts] + extra, today),
     }
 
@@ -1685,12 +1696,17 @@ def fitness_data():
            json.dumps(get_settings()), date.today().isoformat(),
            con.execute("SELECT count(*), max(updated) FROM fitdata").fetchone(),
            con.execute("SELECT count(*), max(updated) FROM feelings").fetchone(),
-           con.execute("SELECT count(*), max(updated) FROM streams").fetchone())
+           con.execute("SELECT count(*), max(updated) FROM streams").fetchone(),
+           con.execute("SELECT count(*), max(updated) FROM sick").fetchone(), load_config().get("alarma_ok"))
     if _FIT_CACHE["key"] == key:
         con.close()
         return _FIT_CACHE["val"]
     acts = forma.mark_after_load([json.loads(j) for (j,) in con.execute("SELECT json FROM activities ORDER BY day")])
     con.close()
+    episodios = load_sick()
+    for a in acts:
+        if malo.en_malo(episodios, (a.get("startTimeLocal") or "")[:10]):
+            a["_malo"] = True
 
     st = get_settings()
     pre = {p["id"]: p for p in resolve_presets(all_fields())}
@@ -1832,7 +1848,8 @@ def fitness_data():
                    if (a.get("activityType") or {}).get("typeKey") in ("running", "treadmill_running", "trail_running")
                    and a.get("averageHR") and (a.get("duration") or 0) >= 1200 and (a.get("startTimeLocal") or "") >= year_ago]
         prof = {"night_pending": night_pending, "goal_ramp": st.get("subida_forma", 3),
-                "feelings": recent_feelings(acts, 3)}
+                "feelings": recent_feelings(acts, 3), "malo": episodios, "alarma_ok": load_config().get("alarma_ok"),
+                "malo_notas": recent_feelings(acts, malo.VUELTA_MAX + 1)}
         try:
             tw = test_watts(ftp)
             prof["test"] = {"watts": tw, "last": last_test_day(tw)}
@@ -1994,6 +2011,62 @@ def load_feelings():
     return out
 
 
+def load_sick():
+    con = db()
+    out = [{"start": s, "end": e, "skip": bool(k)} for s, e, k in con.execute("SELECT start, end, skip FROM sick ORDER BY start")]
+    con.close()
+    return out
+
+
+@db_retry
+def save_sick(body):
+    """«Estoy malo» (con el día en que empezó), «Ya estoy bien», «He recaído», saltar la vuelta, o
+    «no era nada» para callar una alarma."""
+    que, hoy = body.get("que"), date.today()
+    eps = load_sick()
+    ult = eps[-1] if eps else None
+    if que == "alarma_ok":
+        cfg = load_config()
+        cfg["alarma_ok"] = _past_day(body.get("day"))
+        save_config(cfg)
+        log("INFO", f"Alarma del {cfg['alarma_ok']}: dices que no estabas malo")
+        return {"ok": True}
+    borra, nuevo = [ult["start"]] if ult else [], None
+    if que == "malo":
+        desde = _past_day(body.get("desde"))
+        if (hoy - date.fromisoformat(desde)).days > 60:
+            raise ApiError("Elige un día de los últimos dos meses.", 400)
+        # Si se pisa o se toca con otro episodio, es el mismo: se junta
+        antes = (date.fromisoformat(desde) - timedelta(days=1)).isoformat()
+        borra = [e["start"] for e in eps if e["end"] is None or e["end"] >= antes]
+        nuevo = (min([desde] + borra), None, 0)
+        msg = f"Marcado: malo desde el {nuevo[0]}"
+    elif que == "bien":
+        if not ult or ult["end"] is not None:
+            raise ApiError("No tenías marcado que estabas malo.", 400)
+        fin = (hoy - timedelta(days=1)).isoformat()
+        if fin >= ult["start"]:
+            nuevo, msg = (ult["start"], fin, 0), f"Marcado: recuperado (malo del {ult['start']} al {fin})"
+        else:
+            msg = "Quitado «Estoy malo» (marcado hoy mismo)"
+    elif que in ("recaida", "saltar"):
+        if not ult or ult["end"] is None:
+            raise ApiError("No hay ninguna vuelta en marcha.", 400)
+        nuevo = (ult["start"], None, 0) if que == "recaida" else (ult["start"], ult["end"], 1)
+        msg = "Marcado: recaída, otra vez malo" if que == "recaida" else "Vuelta gradual saltada"
+    else:
+        raise ApiError("No entiendo la petición.", 400)
+    con = db()
+    with con:
+        for s in borra:
+            con.execute("DELETE FROM sick WHERE start=?", (s,))
+        if nuevo:
+            con.execute("INSERT OR REPLACE INTO sick(start, end, skip, updated) VALUES (?,?,?,?)", (*nuevo, time.time()))
+    con.close()
+    log("INFO", msg)
+    return {"ok": True}
+
+
 def recent_feelings(acts, days):
     """Lo que anotaste de las actividades de los últimos días, con el tipo de sesión que fue."""
     since = (date.today() - timedelta(days=days)).isoformat()
@@ -2057,6 +2130,7 @@ def week_data(day):
     con.close()
     today = date.today()
     plan_now = f.get("plan") or {}
+    episodios = load_sick()
     out = []
     for i in range(7):
         x = monday + timedelta(days=i)
@@ -2066,6 +2140,7 @@ def week_data(day):
             pl = plan_now
         an = days_an.get(ds)
         out.append({"day": ds, "today": x == today, "future": x > today,
+                    "malo": x <= today and malo.en_malo(episodios, ds),
                     "planned": {"kind": pl.get("kind"), "dose": pl.get("dose"), "title": pl.get("title")} if pl else None,
                     "done": {k: an.get(k) for k in ("verdict", "level", "minutes", "no_hr", "body")}
                     | {"types": [a["type"] for a in an.get("acts", [])]} if an else None,
@@ -2082,6 +2157,8 @@ def week_data(day):
                     "ctl_now": round(ctl_now, 1) if ctl_now is not None else None, "deload": g["deload"],
                     "status": g["status"] if monday <= today <= monday + timedelta(days=6) else
                     ("cumplido" if done >= g["week_load"] else "no_cumplido") if monday + timedelta(days=6) < today else "futura"}
+    if goal and any(x["malo"] for x in out):
+        goal["status"] = "malo"
     return {"monday": monday.isoformat(), "days": out, "goal": goal,
             "prev": (monday - timedelta(days=7)).isoformat(), "next": (monday + timedelta(days=7)).isoformat(),
             "is_current": monday <= today <= monday + timedelta(days=6)}
@@ -2146,11 +2223,13 @@ def sessions_data():
             or (st.get("zones") or {}).get("z5")
             or round(0.9 * (st.get("fc_max") or forma.estimate_hrmax([a.get("maxHR") for a in every])[0] or 0)) or None)
     out = {}
+    episodios = load_sick()
     for d in sorted(by_day, reverse=True):
         try:
             goal = forma.weekly_goal(rows, date.fromisoformat(d), ramp) if ramp else None
             ctx = {"all_acts": acts, "loads": loads, "goal": goal, "feelings": feelings,
-                   "prior_best": prior, "test_watts": tw, "tests": tst, "every": every, "lthr": lthr}
+                   "prior_best": prior, "test_watts": tw, "tests": tst, "every": every, "lthr": lthr,
+                   "malo": malo.en_malo(episodios, d)}
             out[d] = sesion.analyze_day(d, by_day[d], streams, plans.get(d), ctx)
         except Exception as ex:
             log("ERROR", f"Análisis de sesiones: error al analizar el {d}", exc=True)
@@ -2518,6 +2597,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(estimate_meal(body))
             elif u.path == "/api/strength":
                 self.send_json(save_strength(body))
+            elif u.path == "/api/sick":
+                self.send_json(save_sick(body))
             elif u.path == "/api/habits":
                 self.send_json(save_habits(body))
             elif u.path == "/api/meal":

@@ -390,6 +390,12 @@ tbody tr:hover td{background:var(--surface-2)}
 
 /* ---------- FUERZA, parón, inviernos y W/kg */
 .paron{margin-bottom:22px;border-color:var(--warn)}.paron p{margin:6px 0 12px;max-width:68ch}
+.malo{margin-bottom:22px;border-color:var(--warn)}.malo.k-malo{border-color:var(--bad)}.malo p{margin:6px 0 12px;max-width:68ch}
+.malo label{display:flex;align-items:center;gap:8px;font-size:15px}
+.malo-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0;padding:0;list-style:none;font-size:14px}
+.malo-steps li{border-top:4px solid var(--line);padding-top:6px;color:var(--muted)}
+.malo-steps li.ok{border-color:var(--ok)}.malo-steps li.on{border-color:var(--warn);color:var(--ink);font-weight:700}
+.glance-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.glance-top .btn{flex:none}
 .str.toca{border-color:var(--accent)}
 .str-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px 20px;flex-wrap:wrap}
 #strBox{margin-top:14px}#strBox > .note{margin:0 0 4px}
@@ -706,17 +712,18 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 
       <div id="forma" hidden>
         <!-- HOY -->
+        <section class="card malo" data-pane="hoy" id="maloCard" hidden></section>
         <section class="card paron" data-pane="hoy" id="paronCard" hidden></section>
         <!-- RESUMEN (Hoy): cómo estás y cómo va la semana -->
         <section class="card glance" data-pane="hoy" id="glance" hidden>
-          <p class="glance-state" id="glanceState"></p>
+          <div class="glance-top"><p class="glance-state" id="glanceState"></p><button type="button" class="btn small" id="btnMalo" hidden>Estoy malo</button></div>
           <p class="glance-alert" id="glanceAlert" hidden></p>
           <div class="hero" id="hero">
             <div id="heroForm"></div>
             <div id="planGoal" hidden>
               <span class="label" id="goalTitle">Objetivo de la semana</span>
               <div class="goal-nums" id="goalLine"></div>
-              <div class="goal-track"><div class="progress"><div id="goalBar"></div></div><u id="goalPace"></u></div>
+              <div class="goal-track" id="goalTrack"><div class="progress"><div id="goalBar"></div></div><u id="goalPace"></u></div>
               <p id="goalNote"></p>
             </div>
           </div>
@@ -945,6 +952,10 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
               <dd>Según las guías del Instituto Australiano del Deporte: logaritmo de la VFC nocturna, media de 7 días y rango normal = media de 60 días ± 0,5 desviaciones típicas. Se muestra convertido de nuevo a milisegundos. Si cae por debajo 2–3 días, mejor sesiones suaves; 4 o más, recuperación.</dd>
               <dt>Señal de alerta</dt>
               <dd>VFC del día al menos un 15 % por debajo de su media de 7 días junto con FC en reposo por encima de tu media de 60 días más una desviación típica.</dd>
+              <dt>Noche muy alterada</dt>
+              <dd>Lo mismo, pero con la FC en reposo a 2 desviaciones típicas o más (unas 5 noches al año). La app pregunta si estás malo y la noche sigue contando 2 días aunque las siguientes salgan bien: al día siguiente, como mucho suave; al otro, zona 2 corta. Los datos no distinguen un virus de una cena, alcohol o dormir poco, así que si dices que no era nada deja de contar. También pregunta si en la nota de una sesión escribes que tienes gripe, fiebre o algo parecido; al día siguiente, como mucho recuperación.</dd>
+              <dt>«Estoy malo» y la vuelta</dt>
+              <dd>Mientras estás malo: descanso, objetivo de la semana en pausa y sin avisos de parón. Esas sesiones no cuentan para tu pulso normal en bici. Después, tres escalones: 20–30 min muy suaves, 40–45 min suaves y 50–60 min en zona 2. Una sesión en cada uno si estuviste malo hasta 4 días, dos hasta 10 y tres si fueron más. Subes con sesiones que sientan bien: esfuerzo por debajo de 7, sin molestias y menos de 10 ppm por encima de lo esperado. Los dos primeros, sin impacto ni piscina. Al acabar, 3 días más sin salidas largas ni intensidad. Es una regla prudente de vuelta progresiva, no un consejo médico.</dd>
               <dt>Entreno recomendado</dt>
               <dd>Reglas, de más a menos restrictivas. Descanso, recuperación y rodaje suave solo si lo pide el cuerpo (VFC, FC en reposo o sueño); lo que sale solo de la carga quita la intensidad, pero no el entreno. <b>Descanso</b>: VFC 4 o más noches por debajo de tu rango; VFC baja y FC en reposo alta varios días; 6 o más días seguidos con la VFC o la FC en reposo ya alteradas; frescura por debajo de −30 % con la VFC media baja; o menos de 5,5 h de sueño con recuperación baja. <b>Recuperación</b>: VFC 2–3 noches baja; VFC baja y FC en reposo alta a la vez; o frescura por debajo de −40 % con la VFC o la FC en reposo alteradas. <b>Suave</b>: una noche de VFC baja, o FC en reposo alta. <b>Sin intensidad (zona 2 normal)</b>: frescura por debajo de −30 %, ratio agudo:crónico por encima de 1,5, 6 o más días seguidos con carga alta (frescura por debajo de −20 % o 2 sesiones duras en 3 días), 2 o más sesiones duras en 3 días, una dura ayer o molestias anotadas. Los días seguidos y la monotonía, solos, solo se avisan: no quitan la intensidad. <b>Salida larga</b>: sábado o domingo sin una salida de 2 h o más en la última semana. <b>Calidad</b> (umbral o VO2máx): recuperado, menos de 2 sesiones duras en 7 días y ninguna en los 2 últimos. Si no, <b>zona 2</b>. Sesión dura = efecto aeróbico de Garmin de 4 o más, anaeróbico de 2 o más o, en bici, IF de 0,88 o más durante 20 min o más (así cuenta también una prueba de rampa, que es corta). La frescura en % solo cuenta con forma física de 30 o más. Cada sesión se da en cinco versiones: rodillo y bici por potencia (% de tu FTP) y pulso (ver «Pulso en bici»); elíptica, carrera y cinta por pulso; natación por tus ritmos por 100 m del último año (rápido = percentil 20, medio = mediana, fácil = percentil 80), siempre seguida de elíptica o cinta (o las dos) por pulso, como sesión completa: en los días de series, la parte dura va en el agua y la de seco es zona 2. La salida larga tiene además versión de rodillo, más corta (90–120 min) y algo más intensa (65–75 % del FTP) que en exterior, porque en rodillo no hay bajadas. No propone correr si hiciste una carrera dura en las últimas 48 h, ni series de carrera si corriste en los dos últimos días; ni carrera en días de recuperación.</dd>
               <dt>Pulso en bici</dt>
@@ -1624,7 +1635,7 @@ function renderPlan(p){
   $('#planSteps').innerHTML = steps.map(s => s.endsWith(':') ? `<li class="sub">${esc(s.slice(0, -1))}</li>` : `<li>${esc(s)}</li>`).join('');
   $('#planSteps').parentElement.hidden = !steps.length;
   $('#reasons').innerHTML = (p.why || []).map(x => `<li class="${LV[x.level] || ''}">${esc(x.text)}</li>`).join('');
-  renderGoal(p.goal);
+  renderGoal(p.goal, p.goal_pause);
   const bc = p.bike_check || [];
   $('#bikeCheck').hidden = !bc.length;
   $('#bikeCheckBody').innerHTML = bc.map(c => `<tr><td>${esc(fdate(c.day))}</td><td class="num">${nf(c.minutes)}</td><td class="num">${nf(c.power)} W</td><td class="num">${nf(c.hr)}</td><td class="num">${nf(c.expected)}</td><td class="num ${LV[c.level] || ''}">${c.diff > 0 ? '+' : ''}${nf(c.diff)} ppm</td><td class="${LV[c.level] || ''}">${esc(c.text)}</td></tr>`).join('');
@@ -2074,10 +2085,15 @@ function renderCoverage(){
 const KIND_SHORT = {descanso:'Descanso', recuperacion:'Recup.', suave:'Suave', aerobico:'Zona 2', larga:'Larga', umbral:'Umbral', vo2:'VO2máx'};
 function renderGlance(p){
   const g = $('#glance');
+  renderMalo(p);
   if (!p){ g.hidden = true; return; }
   g.hidden = false;
   const st = {descanso:['bad','Toca descansar'], recuperacion:['bad','Toca recuperar'], suave:['warn','Tu cuerpo pide calma'],
               umbral:['ok','Listo para apretar'], vo2:['ok','Listo para apretar'], aerobico:['ok','Listo para entrenar'], larga:['ok','Listo para entrenar']}[p.kind] || ['', ''];
+  const fase = (p.malo || {}).fase;
+  if (fase === 'malo') st[1] = 'Estás malo: hoy no se entrena';
+  else if (fase === 'vuelta'){ st[0] = 'warn'; st[1] = 'Volviendo poco a poco'; }
+  else if (fase === 'aviso' && st[0] === 'ok'){ st[0] = 'warn'; st[1] = 'Con cuidado hoy'; }
   const warns = (p.why || []).filter(x => x.level === 'warn' || x.level === 'bad').map(x => x.text);
   const oks = (p.why || []).filter(x => x.level === 'ok' && /^Tu (VFC|FC en reposo)/.test(x.text)).map(x => x.text.replace(/\.$/, ''));
   let sub = warns.length ? warns.slice(0, 2).join(' ') : oks.length ? oks.join(' · ') + '.' : '';
@@ -2085,6 +2101,53 @@ function renderGlance(p){
   $('#glanceState').className = 'glance-state ' + (LV[st[0]] || '');
   $('#glanceState').innerHTML = `<span><b>${esc(st[1])}</b>${sub ? ' · ' + esc(sub) : ''}</span>`;
 }
+// «Estoy malo»: marcarlo, vuelta gradual y pregunta tras una noche muy alterada (ver malo.py)
+let maloForm = false;
+async function maloPost(body, msg){
+  document.querySelectorAll('#maloCard button').forEach(b => b.disabled = true);
+  try { await api('/api/sick', {method:'POST', body}); maloForm = false; toast(msg); await loadData(); return; }
+  catch(e){ toast(e.message, true); }
+  document.querySelectorAll('#maloCard button').forEach(b => b.disabled = false);
+}
+function renderMalo(p){
+  const c = $('#maloCard'), m = p && p.malo && p.malo.fase !== 'fin' ? p.malo : null, f = m && m.fase, hoy = S.status.today;
+  $('#btnMalo').hidden = !!m || maloForm;
+  c.hidden = !p || (!m && !maloForm); if (c.hidden) return;
+  c.classList.toggle('k-malo', f === 'malo');
+  if (f === 'malo'){
+    maloForm = false;
+    const n = Math.round((tms(hoy) - tms(m.desde)) / 864e5) + 1;
+    c.innerHTML = `<h2>Estás malo desde el ${dayLong(m.desde)}${n > 1 ? ` (${nf(n)} días)` : ''}</h2>
+      <p>No hay entrenos y el objetivo de la semana está en pausa. Cuando lleves al menos 24 horas sin fiebre, sin tomar nada para bajarla, y te notes bien, márcalo y volvemos poco a poco.</p>
+      <p class="note">Con dolor en el pecho, palpitaciones, mareo o ahogo, ve al médico.</p>
+      <div class="row"><button type="button" class="btn primary" data-q="bien">Ya estoy bien</button></div>`;
+  } else if (f === 'vuelta'){
+    maloForm = false;
+    const T = ['20–30 min muy suaves', '40–45 min suaves', '50–60 min en zona 2'];
+    c.innerHTML = `<h2>Vuelta gradual: escalón ${m.paso} de ${m.pasos}</h2>
+      <ol class="malo-steps">${T.map((t, i) => `<li class="${i + 1 < m.paso ? 'ok' : i + 1 === m.paso ? 'on' : ''}">${t}${m.cada > 1 ? `, ${m.cada} sesiones` : ''}</li>`).join('')}</ol>
+      <p>${m.repite ? 'La última sesión no te sentó bien, así que repites escalón. ' : ''}Llevas ${nf(m.bien)} de ${nf(m.total)} sesiones. Subes cuando la sesión te sienta bien: esfuerzo por debajo de 7, sin molestias y con el pulso normal para tus vatios.</p>
+      <div class="row"><button type="button" class="btn small" data-q="recaida">He recaído</button><button type="button" class="btn small" data-q="saltar">Saltar la vuelta</button></div>`;
+  } else {
+    const n = m && m.noche, desde = m ? m.desde : hoy;
+    c.innerHTML = `<h2>${m ? '¿Estás malo?' : 'Estoy malo'}</h2>
+      ${m && m.nota ? `<p>El ${dayLong(m.nota.day)} escribiste: «${esc(m.nota.txt)}».</p>` : ''}
+      ${n ? `<p>La noche del ${dayLong(n.day)} salió muy alterada: FC en reposo <b>${nf(n.rhr)}</b> (lo tuyo es ${nf(n.rhr_n)}) y VFC <b>${nf(n.hrv)}</b> (media de la semana, ${nf(n.hrv_n)}). Puede ser un virus, pero también una cena, alcohol o dormir poco. Los datos no lo distinguen; tú sí.</p>` : ''}
+      ${m ? '' : '<p>Se paran los entrenos y el objetivo de la semana hasta que digas que estás bien.</p>'}
+      <div class="row"><label>Desde el <input type="date" id="maloDesde" max="${hoy}" value="${desde}"></label></div>
+      <div class="row" style="margin-top:12px"><button type="button" class="btn primary" data-q="malo">${m ? 'Sí, estoy malo' : 'Marcar'}</button><button type="button" class="btn" data-q="${m ? 'alarma_ok' : 'cancelar'}">${m ? (m.nota ? 'No, ya estoy bien' : 'No, fue una mala noche') : 'Cancelar'}</button></div>`;
+  }
+  c.onclick = e => {
+    const q = (e.target.closest('[data-q]') || {dataset:{}}).dataset.q; if (!q) return;
+    if (q === 'cancelar'){ maloForm = false; renderMalo(p); }
+    else if (q === 'malo') maloPost({que:q, desde: $('#maloDesde').value || hoy}, 'Marcado. Descansa.');
+    else if (q === 'bien') maloPost({que:q}, 'Me alegro. Volvemos poco a poco.');
+    else if (q === 'recaida') maloPost({que:q}, 'Marcado. Descansa.');
+    else if (q === 'saltar') maloPost({que:q}, 'Vuelta gradual quitada.');
+    else maloPost({que:q, day: m.ultima}, 'Vale, no cuenta para el entreno.');
+  };
+}
+$('#btnMalo').onclick = () => { maloForm = true; renderMalo(S.plan); $('#maloCard').scrollIntoView({behavior:'smooth', block:'nearest'}); };
 async function loadWeek(day){
   try { S.week = await api('/api/week?day=' + (day || S.status.today)); } catch(e){ return; }
   const w = S.week;
@@ -2093,9 +2156,9 @@ async function loadWeek(day){
   $('#weekNext').disabled = w.is_current;
   $('#weekStrip').innerHTML = w.days.map(d => {
     const dt = new Date(d.day + 'T12:00:00');
-    const plan = d.planned ? (d.planned.dose ? 'Z2 ' + d.planned.dose : KIND_SHORT[d.planned.kind]) || d.planned.title : (d.future ? '' : '—');
+    const plan = d.malo ? 'Malo' : d.planned ? (d.planned.dose ? 'Z2 ' + d.planned.dose : KIND_SHORT[d.planned.kind]) || d.planned.title : (d.future ? '' : '—');
     const done = d.done ? `<span class="wd-done ${LV[d.done.level] || ''}">${nf(d.done.minutes)}′</span>`
-                        : `<span class="wd-done none">${d.future ? '' : d.today ? 'pendiente' : 'libre'}</span>`;
+                        : `<span class="wd-done none">${d.future ? '' : d.malo ? '' : d.today ? 'pendiente' : 'libre'}</span>`;
     const h = d.load ? Math.round(d.load / maxLoad * 100) : 0;
     return `<button class="wd ${d.today ? 'today' : ''} ${d.future ? 'future' : ''} ${d.done ? 'has' : ''}" ${d.done ? `data-day="${d.day}"` : ''} title="${esc(d.done ? d.done.verdict : d.planned ? 'Tocaba: ' + d.planned.title : '')}">
       <span class="wd-dow">${DOWS[dt.getDay()].slice(0, 3)}</span><span class="wd-num">${dt.getDate()}</span>
@@ -2103,7 +2166,7 @@ async function loadWeek(day){
   }).join('');
   const g = w.goal;
   if (g && !w.is_current){
-    const st = {detras:'vas por detrás', en_camino:'vas en camino', delante:'vas por delante', cumplido:'carga cumplida', no_cumplido:'no se alcanzó', futura:''}[g.status] || '';
+    const st = {detras:'vas por detrás', en_camino:'vas en camino', delante:'vas por delante', cumplido:'carga cumplida', no_cumplido:'no se alcanzó', malo:'estuviste malo, no cuenta', futura:''}[g.status] || '';
     $('#weekGoal').innerHTML = `Carga <b>${nf(g.done)}</b> de ${nf(g.week_load)}${g.deload ? ' (semana de descarga)' : ''} · forma física ${nf(g.ctl_start, 1)} → objetivo ${nf(g.ctl_goal, 1)}${g.ctl_now != null && !w.days[0].future ? `, ahora ${nf(g.ctl_now, 1)}` : ''}${st ? ' · ' + st : ''}`;
   } else $('#weekGoal').textContent = 'Toca un día para ver cómo fue.';
   // aviso: sesión sin pulso hoy o ayer
@@ -2292,8 +2355,12 @@ async function loadSessionToday(){
 }
 
 // Objetivo de la semana: subir la forma física unos puntos (ver «Objetivo: subir la forma»)
-function renderGoal(g){
-  $('#planGoal').hidden = !g; if (!g) return;
+function renderGoal(g, pausa){
+  $('#planGoal').hidden = !g && !pausa; $('#goalTrack').hidden = $('#goalLine').hidden = !g;
+  if (!g){
+    if (pausa){ $('#goalTitle').textContent = 'Objetivo de la semana · en pausa'; $('#goalNote').textContent = 'Has estado malo: no hay carga que perseguir. El objetivo vuelve cuando acabes la vuelta gradual, a partir del lunes.'; }
+    return;
+  }
   const st = {detras: ['warn', 'vas por detrás'], en_camino: ['ok', 'vas en camino'], delante: ['ok', 'vas por delante'], cumplido: ['ok', 'carga de la semana cumplida']}[g.status];
   $('#goalTitle').textContent = g.deload ? 'Objetivo de la semana · descarga' : `Objetivo de la semana · subir la forma ${nf(g.ramp)} puntos`;
   const left = g.ctl_goal - g.ctl_now;

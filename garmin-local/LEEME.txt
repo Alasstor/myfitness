@@ -63,6 +63,15 @@ FUERZA Y CONSTANCIA
   el móvil. "He parado a propósito" lo calla hasta tu próxima actividad.
 - En Tendencias, este invierno frente a los anteriores. En Peso, tus vatios por kilo.
 
+ESTOY MALO
+- En Hoy, botón "Estoy malo": di desde cuándo. Se paran los entrenos y el objetivo de la semana.
+- "Ya estoy bien" empieza una vuelta en tres escalones. Subes cuando la sesión te sienta bien, así
+  que apunta el esfuerzo. Puedes saltarla, o marcar "He recaído".
+- Tras una noche muy alterada (pulso muy alto y VFC muy baja) la app pregunta si estás malo, y esa
+  noche sigue contando dos días. Si no era nada, díselo y deja de contar.
+- El PC y el móvil guardan cada uno lo suyo: márcalo en los dos si usas los dos.
+- No es un consejo médico. Con dolor en el pecho, palpitaciones o ahogo, ve al médico.
+
 ENVIAR EL ENTRENO AL EDGE
 La clave de Garmin es de solo lectura, así que los entrenos van por Intervals.icu (gratis):
 1. En intervals.icu: Settings → Connections → conecta Garmin y marca "Upload planned workouts".
